@@ -1,5 +1,5 @@
 
-package airport.model;
+package airport.common.model;
 
 // Класс Flight представляет модель авиарейса.
 // Он хранит основную информацию о рейсе: маршрут, авиакомпанию,

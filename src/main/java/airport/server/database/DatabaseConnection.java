@@ -1,5 +1,5 @@
 
-package airport.database;
+package airport.server.database;
 
 import java.sql.*;
 import java.nio.file.Files;

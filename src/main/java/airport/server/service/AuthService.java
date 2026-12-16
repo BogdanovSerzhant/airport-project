@@ -1,8 +1,8 @@
 
-package airport.service;
+package airport.server.service;
 
-import airport.dao.UserDAO;
-import airport.model.User;
+import airport.server.dao.UserDAO;
+import airport.common.model.User;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;

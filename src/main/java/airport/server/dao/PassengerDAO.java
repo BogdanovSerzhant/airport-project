@@ -1,8 +1,8 @@
 
-package airport.dao;
+package airport.server.dao;
 
-import airport.database.DatabaseConnection;
-import airport.model.Passenger;
+import airport.server.database.DatabaseConnection;
+import airport.common.model.Passenger;
 
 import java.sql.*;
 import java.util.ArrayList;
