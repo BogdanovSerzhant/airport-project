@@ -229,7 +229,8 @@ public class BookingService {
             case "CHECKED_IN" -> "Зарегистрирован";
             case "BOARDED" -> "На борту";
             case "NO_SHOW" -> "Не явился";
-            case "CANCELLED" -> "Отменена";
+            case "CANCELLED" -> "Отменено";
+            case "CONFIRMED" -> "Подтверждено";
             default -> status;
         };
     }

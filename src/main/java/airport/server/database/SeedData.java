@@ -167,12 +167,14 @@ public final class SeedData {
         }
     }
 
-    // Случайные брони от имени агента: на каждый будущий рейс — 20–40 % из 18 тестовых пассажиров.
+    // Случайные брони от имени агента: 20–40 % мест каждого будущего рейса (по классам пропорционально
+    // вместимости, но не больше числа тестовых пассажиров), около 70 % — с выбранным местом.
     private static void createRandomBookings(Connection c, UserDAO userDAO, List<LocalDate> days)
             throws SQLException {
+        final int passengerCount = 120;
         PassengerDAO passengerDAO = new PassengerDAO();
         List<Integer> passengerIds = new ArrayList<>();
-        for (int i = 1; i <= 18; i++) {
+        for (int i = 1; i <= passengerCount; i++) {
             String passport = String.format("TS%07d", i);
             Passenger p = passengerDAO.findByPassport(c, passport);
             if (p == null) {
@@ -189,6 +191,10 @@ public final class SeedData {
         FlightDAO flightDAO = new FlightDAO();
         FareDAO fareDAO = new FareDAO();
         AircraftTypeDAO aircraftDAO = new AircraftTypeDAO();
+        Map<String, FareType> fareTypes = new HashMap<>();
+        for (FareType ft : fareDAO.fareTypes(c)) {
+            fareTypes.put(ft.getCode(), ft);
+        }
         LocalDateTime limit = LocalDateTime.now().plus(Config.BOOKING_CLOSE);
         List<Flight> targets = new ArrayList<>();
         for (LocalDate day : days) {
@@ -200,23 +206,29 @@ public final class SeedData {
                     && !"DELAYED".equals(f.getStatus())) {
                 continue;
             }
-            List<FlightFare> fares = fareDAO.flightFares(c, f.getId());
+            AircraftType type = aircraftDAO.findById(c, f.getAircraftTypeId());
+            List<FlightFare> flightFares = fareDAO.flightFares(c, f.getId());
+            int total = SeatMapService.capacity(type, "ECONOMY") + SeatMapService.capacity(type, "BUSINESS");
+            int target = Math.min(passengerCount, (int) Math.round(total * (0.2 + 0.2 * rnd.nextDouble())));
             List<Integer> pool = new ArrayList<>(passengerIds);
             Collections.shuffle(pool, rnd);
-            int count = (int) Math.round(pool.size() * (0.2 + 0.2 * rnd.nextDouble()));
-            for (int i = 0; i < count; i++) {
-                FlightFare fare = fares.get(rnd.nextInt(fares.size()));
-                String cabin = "BUSINESS".equals(fare.getFareCode()) ? "BUSINESS" : "ECONOMY";
-                String seat = null;
-                if (rnd.nextBoolean()) {
-                    var seats = SeatMapService.buildSeats(aircraftDAO.findById(c, f.getAircraftTypeId())).stream()
-                            .filter(s -> s.cabinClass().equals(cabin)).toList();
-                    seat = seats.get(rnd.nextInt(seats.size())).number();
-                }
-                try {
-                    bookings.create(c, agent, new CreateBookingRequest(f.getId(), fare.getFareCode(), seat, pool.get(i)));
-                } catch (ApiException e) {
-                    // место уже занято — пропускаем бронь
+            int next = 0;
+            for (String cabin : new String[]{"BUSINESS", "ECONOMY"}) {
+                List<FlightFare> fares = flightFares.stream()
+                        .filter(ff -> fareTypes.get(ff.getFareCode()).getCabinClass().equals(cabin)).toList();
+                List<String> freeSeats = new ArrayList<>(SeatMapService.buildSeats(type).stream()
+                        .filter(st -> st.cabinClass().equals(cabin)).map(st -> st.number()).toList());
+                Collections.shuffle(freeSeats, rnd);
+                int cabinTarget = (int) Math.round((double) target * SeatMapService.capacity(type, cabin) / total);
+                for (int i = 0; i < cabinTarget && next < pool.size() && !fares.isEmpty(); i++) {
+                    FlightFare fare = fares.get(rnd.nextInt(fares.size()));
+                    String seat = rnd.nextDouble() < 0.7 && !freeSeats.isEmpty() ? freeSeats.remove(0) : null;
+                    try {
+                        bookings.create(c, agent,
+                                new CreateBookingRequest(f.getId(), fare.getFareCode(), seat, pool.get(next++)));
+                    } catch (ApiException e) {
+                        // бронь не создана (например, место занято) — пропускаем
+                    }
                 }
             }
         }
