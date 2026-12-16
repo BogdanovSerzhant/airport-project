@@ -7,6 +7,7 @@ import airport.client.ui.theme.Motion;
 import airport.client.ui.theme.Sidebar;
 import airport.client.ui.theme.Theme;
 import airport.client.ui.theme.UiScale;
+import airport.client.ui.theme.VerticalScroll;
 import airport.common.dto.LoginResponse;
 
 import javax.swing.BorderFactory;
@@ -22,6 +23,10 @@ import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 
 // Каркас окна (DS §3): боковая панель слева, справа разделы на CardLayout поверх CANVAS.
@@ -52,6 +57,38 @@ public class MainFrame extends JFrame {
 
         add(sidebar, BorderLayout.WEST);
         add(contentLayer, BorderLayout.CENTER);
+        repaintAfterWindowChanges();
+    }
+
+    // После показа, изменения размера и возврата из диалога окно перерисовывается целиком, уже в новой
+    // раскладке: на macOS иначе в буфере окна остаются пиксели прежней раскладки (двойной блок пользователя
+    // в боковой панели, обрезанный верх под заголовком окна).
+    private void repaintAfterWindowChanges() {
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                repaintLater();
+            }
+
+            @Override
+            public void componentShown(ComponentEvent e) {
+                repaintLater();
+            }
+        });
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowActivated(WindowEvent e) {
+                repaintLater();
+            }
+        });
+    }
+
+    private void repaintLater() {
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            invalidate();
+            validate();
+            getRootPane().repaint();
+        });
     }
 
     // Меню по роли (PRD §9), группы — DS §3. Остальные пункты добавляют следующие задачи через addNavItem,
@@ -85,8 +122,9 @@ public class MainFrame extends JFrame {
     }
 
     // group — Sidebar.PASSENGER / AIRPORT / MANAGEMENT; iconName — файл из resources/icons без .svg.
+    // Раздел лежит в вертикальной прокрутке: в низком или узком окне ничего не обрезается (DS §3 «Вмещаемость»).
     public void addNavItem(String group, String iconName, String text, String card, JPanel panel) {
-        contentPanel.add(panel, card);
+        contentPanel.add(VerticalScroll.of(panel), card);
         sidebar.addItem(group, iconName, text, card);
         if (currentCard == null) {
             sidebar.select(card);

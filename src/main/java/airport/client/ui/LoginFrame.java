@@ -5,6 +5,7 @@ import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
 import airport.client.ui.theme.Buttons;
 import airport.client.ui.theme.Card;
+import airport.client.ui.theme.Dialogs;
 import airport.client.ui.theme.Forms;
 import airport.client.ui.theme.Icons;
 import airport.client.ui.theme.Theme;
@@ -90,8 +91,6 @@ public class LoginFrame extends JFrame {
 
         RegisterDialog(JFrame owner) {
             super(owner, "Регистрация пассажира", true);
-            JPanel root = new JPanel(new MigLayout("fill, insets 20", "[grow,fill]", "[grow,fill]"));
-            root.setBackground(Theme.CANVAS);
             JPanel fields = Forms.panel();
             Forms.row(fields, "Логин", username);
             Forms.row(fields, "Пароль", password);
@@ -100,16 +99,15 @@ public class LoginFrame extends JFrame {
             Forms.row(fields, "Паспорт", passport);
             Forms.row(fields, "Телефон", phone);
             Forms.row(fields, "Email", email);
-            fields.add(submit, "skip 1, right, gaptop 8");
             Card card = new Card("Данные пассажира");
             card.setContent(fields);
-            root.add(card);
+            JPanel buttons = new JPanel(new MigLayout("insets 0", "push[]"));
+            buttons.setOpaque(false);
+            buttons.add(submit);
             submit.addActionListener(e -> register());
-            add(root);
+            setContentPane(Dialogs.content(card, buttons));
             getRootPane().setDefaultButton(submit);
-            pack();
-            setMinimumSize(getSize());
-            setLocationRelativeTo(owner);
+            Dialogs.fitToScreen(this);
         }
 
         private void register() {

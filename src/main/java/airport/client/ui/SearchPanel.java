@@ -12,6 +12,7 @@ import airport.client.ui.theme.ListPanel;
 import airport.client.ui.theme.PageHeader;
 import airport.client.ui.theme.Theme;
 import airport.client.ui.theme.UiScale;
+import airport.client.ui.theme.WrapLayout;
 import airport.common.Times;
 import airport.common.dto.DayPrice;
 import airport.common.dto.FlightSearchResult;
@@ -32,6 +33,7 @@ import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -203,7 +205,7 @@ public class SearchPanel extends JPanel {
         List<FlightSearchResult> flights = resp.flights() == null ? new ArrayList<>() : resp.flights();
         results.removeAll();
         if (resp.calendar() != null && !resp.calendar().isEmpty()) {
-            results.add(priceStrip(resp.calendar()));
+            results.add(priceStrip(resp.calendar()), "growx");
         }
         List<FlightSearchResult> nearest = new ArrayList<>();
         for (FlightSearchResult f : new FlightSearchResult[]{resp.nearestBefore(), resp.nearestAfter()}) {
@@ -243,11 +245,14 @@ public class SearchPanel extends JPanel {
         showMessage(new EmptyState("search", ex.getMessage(), "Обновить", retry));
     }
 
-    // Полоса цен: минимальная цена по дням, выбранный день выделен.
+    // Полоса цен: минимальная цена по дням, выбранный день выделен. Дни одной ширины; в узком окне
+    // полоса переносится на следующую строку.
     private JPanel priceStrip(List<DayPrice> calendar) {
-        JPanel strip = new JPanel(new MigLayout("insets 0, gap 8", "", "[center]"));
+        JPanel strip = new JPanel(new WrapLayout(8, 8));
         strip.setOpaque(false);
         String current = dateField.getText().trim();
+        List<JButton> days = new ArrayList<>();
+        int width = 0;
         for (DayPrice d : calendar) {
             boolean selected = d.date().equals(current);
             String price = d.minPrice() == null ? "нет рейсов" : "от " + Money.format(d.minPrice());
@@ -263,9 +268,14 @@ public class SearchPanel extends JPanel {
                 dateField.setText(d.date());
                 search();
             });
-            strip.add(b, "w 88!");
+            days.add(b);
+            width = Math.max(width, b.getPreferredSize().width);
         }
-        strip.add(muted("Минимальная цена, BYN"), "gapleft 4");
+        for (JButton b : days) {
+            b.setPreferredSize(new Dimension(width, b.getPreferredSize().height));
+            strip.add(b);
+        }
+        strip.add(muted("Минимальная цена, BYN"));
         return strip;
     }
 

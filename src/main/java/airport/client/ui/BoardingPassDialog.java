@@ -2,6 +2,7 @@ package airport.client.ui;
 
 import airport.client.ui.theme.Buttons;
 import airport.client.ui.theme.Card;
+import airport.client.ui.theme.Dialogs;
 import airport.client.ui.theme.FlightStrip;
 import airport.client.ui.theme.Theme;
 import airport.client.ui.theme.UiScale;
@@ -10,7 +11,6 @@ import airport.common.dto.BoardingPassDto;
 import net.miginfocom.swing.MigLayout;
 
 import javax.imageio.ImageIO;
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -50,9 +50,6 @@ public class BoardingPassDialog extends JDialog {
         this.pass = pass;
         this.card = buildCard(pass);
 
-        int pad = UiScale.px(Theme.PAD_PAGE);
-        JPanel root = new JPanel(new MigLayout("insets 0, fill, wrap 1, gap 0 16", "[grow,fill]", "[][]"));
-        root.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
         JButton save = Buttons.primary("Сохранить как PNG");
         JButton close = Buttons.secondary("Закрыть");
         save.addActionListener(e -> savePng());
@@ -61,14 +58,13 @@ public class BoardingPassDialog extends JDialog {
         buttons.setOpaque(false);
         buttons.add(close);
         buttons.add(save);
-        root.add(card, "growx");
-        root.add(buttons);
-        setContentPane(root);
+        // Талон не уже 640: так он похож на билет.
+        JPanel body = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill]"));
+        body.setOpaque(false);
+        body.add(card, "wmin " + UiScale.px(640) + "px");
+        setContentPane(Dialogs.content(body, buttons));
         getRootPane().setDefaultButton(save);
-        pack();
-        setMinimumSize(new Dimension(UiScale.px(640), getHeight()));
-        setSize(Math.max(getWidth(), UiScale.px(640)), getHeight());
-        setLocationRelativeTo(owner);
+        Dialogs.fitToScreen(this);
     }
 
     public static void show(Window owner, BoardingPassDto pass) {

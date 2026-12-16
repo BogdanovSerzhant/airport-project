@@ -48,6 +48,12 @@ public class StatusChip extends JComponent {
                 fm.getHeight() + 2 * UiScale.px(2) + in.top + in.bottom);
     }
 
+    // Плашка не сжимается: текст статуса виден целиком (DS §3 «Вмещаемость»).
+    @Override
+    public Dimension getMinimumSize() {
+        return getPreferredSize();
+    }
+
     @Override
     protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();

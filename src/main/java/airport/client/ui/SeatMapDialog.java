@@ -4,6 +4,7 @@ import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
 import airport.client.ui.theme.Buttons;
 import airport.client.ui.theme.Card;
+import airport.client.ui.theme.Dialogs;
 import airport.client.ui.theme.Motion;
 import airport.client.ui.theme.PageHeader;
 import airport.client.ui.theme.Theme;
@@ -54,6 +55,7 @@ public class SeatMapDialog extends JDialog {
     private static final Color DISABLED_TEXT = new Color(0x9CA3AF);
     private static final Color EXIT_LINE = new Color(0xF59E0B);
     private static final int MIN_SEAT = 28;
+    private static final int PREF_SEAT = 40;
     private static final int MAX_SEAT = 48;
 
     private final String cabin;
@@ -70,9 +72,8 @@ public class SeatMapDialog extends JDialog {
         this.cabin = cabin;
         this.currentSeat = currentSeat;
 
-        int pad = UiScale.px(Theme.PAD_PAGE);
-        JPanel root = new JPanel(new BorderLayout());
-        root.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
+        JPanel content = new JPanel(new BorderLayout());
+        content.setOpaque(false);
         PageHeader header = new PageHeader("Выбор места", cabin == null ? "Выберите свободное место"
                 : "Выберите свободное место в классе " + Labels.cabin(cabin).toLowerCase());
         windowOnly.setOpaque(false);
@@ -81,7 +82,7 @@ public class SeatMapDialog extends JDialog {
         header.addAction(aisleOnly);
         windowOnly.addActionListener(e -> canvas.applyFilter());
         aisleOnly.addActionListener(e -> canvas.applyFilter());
-        root.add(header, BorderLayout.NORTH);
+        content.add(header, BorderLayout.NORTH);
 
         JPanel legend = new JPanel(new MigLayout("insets 0 0 12 0, gap 20", "", "[center]"));
         legend.setOpaque(false);
@@ -101,7 +102,7 @@ public class SeatMapDialog extends JDialog {
         cardBody.add(scroll, BorderLayout.CENTER);
         Card card = new Card();
         card.setContent(cardBody);
-        root.add(card, BorderLayout.CENTER);
+        content.add(card, BorderLayout.CENTER);
 
         JButton cancel = Buttons.secondary("Отмена");
         cancel.addActionListener(e -> dispose());
@@ -111,20 +112,23 @@ public class SeatMapDialog extends JDialog {
             dispose();
         });
         info.setForeground(Theme.TEXT_MUTED);
-        JPanel bottom = new JPanel(new MigLayout("insets 16 0 0 0, fillx, gap 8", "[grow][][]", "[center]"));
+        JPanel bottom = new JPanel(new MigLayout("insets 0, fillx, gap 8", "[grow][][]", "[center]"));
         bottom.setOpaque(false);
         bottom.add(info);
         bottom.add(cancel);
         bottom.add(chooseButton);
-        root.add(bottom, BorderLayout.SOUTH);
 
-        setContentPane(root);
+        setContentPane(Dialogs.content(content, bottom));
         getRootPane().setDefaultButton(chooseButton);
-        UiScale.sizeToScreen(this, 0.8);
+        Dialogs.fitToScreen(this);
 
         UiAsync.run(this,
                 () -> ApiClient.get().get("/api/flights/" + flightId + "/seats", SeatMapDto.class),
-                canvas::setMap,
+                map -> {
+                    canvas.setMap(map);
+                    // Схема приходит после открытия: размер подгоняется под неё.
+                    Dialogs.fitToScreen(this);
+                },
                 ex -> {
                     JOptionPane.showMessageDialog(this, ex.getMessage(), "Ошибка", JOptionPane.ERROR_MESSAGE);
                     dispose();
@@ -446,13 +450,17 @@ public class SeatMapDialog extends JDialog {
         // Наименьший размер — клетка 28; если окно меньше, появляется прокрутка.
         @Override
         public Dimension getPreferredSize() {
-            int cell = UiScale.px(MIN_SEAT);
-            return new Dimension(Math.max(1, cols) * cell, Math.max(1, reference.length()) * cell);
+            return size(UiScale.px(MIN_SEAT));
         }
 
+        // Окно открывается с клеткой 40, если столько помещается на экран.
         @Override
         public Dimension getPreferredScrollableViewportSize() {
-            return getPreferredSize();
+            return size(UiScale.px(PREF_SEAT));
+        }
+
+        private Dimension size(int cell) {
+            return new Dimension(Math.max(1, cols) * cell, Math.max(1, reference.length()) * cell);
         }
 
         @Override

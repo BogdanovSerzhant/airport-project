@@ -2,17 +2,16 @@ package airport.client.ui;
 
 import airport.client.ui.theme.Buttons;
 import airport.client.ui.theme.Card;
+import airport.client.ui.theme.Dialogs;
 import airport.client.ui.theme.Theme;
 import airport.client.ui.theme.UiScale;
 import airport.common.dto.LoadSheet;
 import net.miginfocom.swing.MigLayout;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import java.awt.Dimension;
 import java.awt.Window;
 
 // «Ведомость загрузки»: сколько пассажиров и багажа на рейсе и вместимость салонов.
@@ -20,9 +19,8 @@ public class LoadSheetDialog extends JDialog {
 
     private LoadSheetDialog(Window owner, String flightTitle, LoadSheet s) {
         super(owner, "Ведомость загрузки", ModalityType.APPLICATION_MODAL);
-        int pad = UiScale.px(Theme.PAD_PAGE);
-        JPanel root = new JPanel(new MigLayout("insets 0, fill, wrap 1, gap 0 16", "[grow,fill]", "[][][]"));
-        root.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
+        JPanel body = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gap 0 16", "[grow,fill]"));
+        body.setOpaque(false);
 
         JLabel title = new JLabel(flightTitle);
         title.setFont(Theme.pageTitleFont());
@@ -49,16 +47,12 @@ public class LoadSheetDialog extends JDialog {
         buttons.setOpaque(false);
         buttons.add(close);
 
-        root.add(title);
-        root.add(passengersCard);
-        root.add(otherCard);
-        root.add(buttons);
-        setContentPane(root);
+        body.add(title);
+        body.add(passengersCard, "wmin " + UiScale.px(560) + "px");
+        body.add(otherCard);
+        setContentPane(Dialogs.content(body, buttons));
         getRootPane().setDefaultButton(close);
-        pack();
-        setMinimumSize(new Dimension(UiScale.px(560), getHeight()));
-        setSize(Math.max(getWidth(), UiScale.px(560)), getHeight());
-        setLocationRelativeTo(owner);
+        Dialogs.fitToScreen(this);
     }
 
     public static void show(Window owner, String flightTitle, LoadSheet sheet) {

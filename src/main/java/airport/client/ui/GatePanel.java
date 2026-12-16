@@ -4,6 +4,7 @@ import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
 import airport.client.ui.theme.Buttons;
 import airport.client.ui.theme.Card;
+import airport.client.ui.theme.Dialogs;
 import airport.client.ui.theme.EmptyState;
 import airport.client.ui.theme.FlightStrip;
 import airport.client.ui.theme.Forms;
@@ -104,10 +105,11 @@ public class GatePanel extends JPanel {
         scan.setOpaque(false);
         JPanel row = new JPanel(new MigLayout("insets 0, fillx, gap 16", "[grow,fill][]", "[center]"));
         row.setOpaque(false);
-        row.add(codeField, "w 100:300:, h " + UiScale.px(44) + "!");
+        // Числа MigLayout без единиц уже масштабируются; размер из UiScale.px — в «px», иначе масштаб дважды.
+        row.add(codeField, "w 100:300:, h " + UiScale.px(44) + "px!");
         row.add(counter);
         scan.add(row);
-        scan.add(plate, "growx, h " + UiScale.px(120) + "!");
+        scan.add(plate, "growx, h " + UiScale.px(120) + "px!");
         scanCard.setContent(scan);
         main.add(scanCard);
 
@@ -309,30 +311,27 @@ public class GatePanel extends JPanel {
     private void showCloseResult(GateFlight f, CloseBoardingResult r) {
         Window owner = SwingUtilities.getWindowAncestor(this);
         JDialog dialog = new JDialog(owner, "Посадка завершена", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
-        int pad = UiScale.px(Theme.PAD_PAGE);
-        JPanel root = new JPanel(new MigLayout("insets 0, fill, wrap 1, gap 0 16", "[grow,fill]", "[][grow,fill][grow,fill][]"));
-        root.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
+        JPanel body = new JPanel(new MigLayout("insets 0, fill, wrap 1, gap 0 16", "[grow,fill]", "[][grow,fill][grow,fill]"));
+        body.setOpaque(false);
         JLabel title = new JLabel(f.flightNumber() + " вылетел");
         title.setFont(Theme.pageTitleFont());
-        root.add(title);
+        body.add(title);
 
         DefaultTableModel noShow = new DefaultTableModel(new Object[]{"Пассажир", "Место"}, 0);
         r.noShow().forEach(n -> noShow.addRow(new Object[]{n.name(), n.seat()}));
-        root.add(section("Не явились", noShow, "Все зарегистрированные пассажиры сели на борт"), "grow");
+        body.add(section("Не явились", noShow, "Все зарегистрированные пассажиры сели на борт"), "grow");
         DefaultTableModel bags = new DefaultTableModel(new Object[]{"Бирка", "Вес"}, 0);
         r.offload().forEach(o -> bags.addRow(new Object[]{o.tag(), Money.format(o.weightKg()).replace(" BYN", " кг")}));
-        root.add(section("Снять с борта", bags, "Багаж снимать не нужно"), "grow");
+        body.add(section("Снять с борта", bags, "Багаж снимать не нужно"), "grow");
 
         JButton ok = Buttons.primary("Готово");
         ok.addActionListener(e -> dialog.dispose());
         JPanel buttons = new JPanel(new MigLayout("insets 0", "push[]"));
         buttons.setOpaque(false);
         buttons.add(ok);
-        root.add(buttons);
-        dialog.setContentPane(root);
+        dialog.setContentPane(Dialogs.content(body, buttons));
         dialog.getRootPane().setDefaultButton(ok);
-        UiScale.sizeToScreen(dialog, 0.4);
-        dialog.setLocationRelativeTo(owner);
+        Dialogs.fitToScreen(dialog);
         dialog.setVisible(true);
     }
 
@@ -353,7 +352,7 @@ public class GatePanel extends JPanel {
         Tables.style(table);
         JScrollPane scroll = new JScrollPane(table);
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.setPreferredSize(new Dimension(UiScale.px(300), UiScale.px(120)));
+        scroll.setPreferredSize(new Dimension(UiScale.px(420), UiScale.px(120)));
         card.setContent(scroll);
         return card;
     }

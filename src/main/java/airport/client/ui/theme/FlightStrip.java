@@ -14,6 +14,7 @@ import java.awt.RenderingHints;
 
 // «Полоса рейса» (DS §1): крупные времена, между ними линия с самолётиком, номер рейса, дата и статус.
 // Полный режим — две строки (поиск, поездки, статус рейса); компактный — одна строка (стойка, гейт).
+// Действия справа (trailing) при нехватке ширины переносятся под полосу (DS §3 «Вмещаемость»).
 public class FlightStrip extends JPanel {
     private final String departure;
     private final String arrival;
@@ -22,6 +23,7 @@ public class FlightStrip extends JPanel {
     private final String flightNumber;
     private final String date;
     private final StatusChip chip;
+    private final JPanel main = new JPanel();
     private JComponent trailing;
     private boolean compact;
 
@@ -36,13 +38,23 @@ public class FlightStrip extends JPanel {
         this.date = date;
         this.chip = statusLabel == null ? null : StatusChip.of(statusCode, statusLabel);
         setOpaque(false);
+        main.setOpaque(false);
+        setLayout(new TrailingLayout(main, 16));
+        add(main);
         build();
     }
 
-    // Кнопка или цена справа.
+    // Кнопка или цена справа; если ширины не хватает, переносится под полосу.
     public void setTrailing(JComponent trailing) {
+        if (this.trailing != null) {
+            remove(this.trailing);
+        }
         this.trailing = trailing;
-        build();
+        if (trailing != null) {
+            add(trailing);
+        }
+        revalidate();
+        repaint();
     }
 
     public void setCompact(boolean compact) {
@@ -51,36 +63,33 @@ public class FlightStrip extends JPanel {
     }
 
     private void build() {
-        removeAll();
+        main.removeAll();
         if (compact) {
-            // Колонки: время, маршрут, время, рейс, города, дата, плашка, справа trailing.
-            setLayout(new MigLayout("insets 8 0 8 0, fillx, gap 12", "[][60:100:160,fill][]16[][][]push[][]",
+            // Колонки: время, маршрут, время, рейс, города, дата, справа плашка.
+            main.setLayout(new MigLayout("insets 8 0 8 0, fillx, gap 12", "[][60:100:160,fill][]16[][][]push[]",
                     "[center]"));
-            add(time(departure));
-            add(new RouteLine());
-            add(time(arrival));
-            add(label(flightNumber, Theme.semibold(13)));
-            add(label(from + " → " + to, Theme.bodyFont()));
-            add(muted(date));
+            main.add(time(departure));
+            main.add(new RouteLine());
+            main.add(time(arrival));
+            main.add(label(flightNumber, Theme.semibold(13)));
+            main.add(label(from + " → " + to, Theme.bodyFont()));
+            main.add(muted(date));
             if (chip != null) {
-                add(chip);
+                main.add(chip);
             }
         } else {
-            setLayout(new MigLayout("insets 12 0 12 0, fillx, gap 12 2", "[][80:160:240,fill][]24[]16[]push[]",
+            main.setLayout(new MigLayout("insets 12 0 12 0, fillx, gap 12 2", "[][80:160:240,fill][]24[]16[]push",
                     "[][]"));
-            add(time(departure), "cell 0 0");
-            add(new RouteLine(), "cell 1 0");
-            add(time(arrival), "cell 2 0");
-            add(label(flightNumber, Theme.semibold(13)), "cell 3 0");
+            main.add(time(departure), "cell 0 0");
+            main.add(new RouteLine(), "cell 1 0");
+            main.add(time(arrival), "cell 2 0");
+            main.add(label(flightNumber, Theme.semibold(13)), "cell 3 0");
             if (chip != null) {
-                add(chip, "cell 4 0");
+                main.add(chip, "cell 4 0");
             }
-            add(muted(from), "cell 0 1");
-            add(muted(to), "cell 2 1");
-            add(muted(date), "cell 3 1");
-        }
-        if (trailing != null) {
-            add(trailing, compact ? "" : "cell 5 0, spany 2, aligny center");
+            main.add(muted(from), "cell 0 1");
+            main.add(muted(to), "cell 2 1");
+            main.add(muted(date), "cell 3 1");
         }
         revalidate();
         repaint();

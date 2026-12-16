@@ -5,6 +5,7 @@ import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
 import airport.client.ui.theme.Buttons;
 import airport.client.ui.theme.Card;
+import airport.client.ui.theme.Dialogs;
 import airport.client.ui.theme.FlightStrip;
 import airport.client.ui.theme.Forms;
 import airport.client.ui.theme.Motion;
@@ -99,20 +100,17 @@ public class BookingWizardDialog extends JDialog {
         this.flight = flight;
         this.agent = !"PASSENGER".equals(user.role());
 
-        int pad = UiScale.px(Theme.PAD_PAGE);
-        JPanel root = new JPanel(new BorderLayout(0, UiScale.px(12)));
-        root.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
-
-        JPanel top = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gap 0 16", "[grow,fill]"));
-        top.setOpaque(false);
+        // Полоса рейса, «Шаг N из M», шаг и стоимость — в прокрутке; кнопки снизу видны всегда.
+        JPanel content = new JPanel(new MigLayout("insets 0, fill, wrap 1, gap 0", "[grow,fill]",
+                "[]16[]12[grow,fill]12[]"));
+        content.setOpaque(false);
         Card flightCard = new Card();
         flightCard.setBorder(BorderFactory.createEmptyBorder(UiScale.px(4), UiScale.px(Theme.PAD_CARD),
                 UiScale.px(4), UiScale.px(Theme.PAD_CARD)));
         flightCard.setContent(flightStrip());
-        top.add(flightCard);
+        content.add(flightCard);
         stepLabel.setFont(Theme.cardTitleFont());
-        top.add(stepLabel);
-        root.add(top, BorderLayout.NORTH);
+        content.add(stepLabel);
 
         if (agent) {
             steps.add("passenger");
@@ -131,14 +129,12 @@ public class BookingWizardDialog extends JDialog {
         steps.add("confirm");
         body.add(stepCard(summary), "confirm");
         body.setOpaque(false);
-        root.add(stepLayer, BorderLayout.CENTER);
+        content.add(stepLayer);
 
-        JPanel south = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gap 0 16", "[grow,fill]"));
-        south.setOpaque(false);
         Card costCard = new Card("Стоимость");
         cost.setOpaque(false);
         costCard.setContent(cost);
-        south.add(costCard);
+        content.add(costCard);
         JButton cancel = Buttons.secondary("Отмена");
         cancel.addActionListener(e -> dispose());
         JPanel buttons = new JPanel(new MigLayout("insets 0, gap 8", "push[][][][]"));
@@ -147,16 +143,14 @@ public class BookingWizardDialog extends JDialog {
         buttons.add(backButton);
         buttons.add(nextButton, "hidemode 3");
         buttons.add(confirmButton, "hidemode 3");
-        south.add(buttons);
-        root.add(south, BorderLayout.SOUTH);
-        setContentPane(root);
+        setContentPane(Dialogs.content(content, buttons));
 
         backButton.addActionListener(e -> go(step - 1));
         nextButton.addActionListener(e -> go(step + 1));
         confirmButton.addActionListener(e -> confirm());
         nextButton.setEnabled(false);
-        UiScale.sizeToScreen(this, 0.75);
         go(0);
+        Dialogs.fitToScreen(this);
 
         UiAsync.run(this,
                 () -> ApiClient.get().get("/api/flights/" + flight.flightId(), FlightDetails.class),
@@ -181,17 +175,15 @@ public class BookingWizardDialog extends JDialog {
 
     private static void showGuestLogin(Window owner) {
         JDialog d = new JDialog(owner, "Вход для бронирования", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
-        d.setLayout(new BorderLayout());
-        JLabel note = new JLabel("Чтобы забронировать рейс, войдите в систему", JLabel.CENTER);
-        note.setBorder(BorderFactory.createEmptyBorder(10, 10, 0, 10));
-        d.add(note, BorderLayout.NORTH);
+        JPanel content = new JPanel(new BorderLayout(0, UiScale.px(16)));
+        content.setOpaque(false);
+        content.add(new JLabel("Чтобы забронировать рейс, войдите в систему", JLabel.CENTER), BorderLayout.NORTH);
         LoginForm form = new LoginForm(ClientMain::openMain);
-        int pad = UiScale.px(16);
-        form.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
-        d.add(form, BorderLayout.CENTER);
+        content.add(form, BorderLayout.CENTER);
+        // Кнопка «Войти» — часть общей формы входа; диалог маленький и в прокрутку не уходит.
+        d.setContentPane(Dialogs.content(content, null));
         d.getRootPane().setDefaultButton(form.getLoginButton());
-        d.pack();
-        d.setLocationRelativeTo(owner);
+        Dialogs.fitToScreen(d);
         d.setVisible(true);
     }
 
@@ -356,6 +348,8 @@ public class BookingWizardDialog extends JDialog {
         farePanel.repaint();
         updateButtons();
         updateCost();
+        // Тарифы и стоимость приходят после открытия: размер подгоняется под них.
+        Dialogs.fitToScreen(this);
     }
 
     private JPanel buildSeatStep() {

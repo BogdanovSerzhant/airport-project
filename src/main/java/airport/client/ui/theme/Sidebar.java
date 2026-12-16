@@ -43,6 +43,7 @@ public class Sidebar extends JPanel {
 
     public Sidebar() {
         super(new BorderLayout());
+        setOpaque(true);
         setBackground(Theme.SIDEBAR);
         setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, Theme.BORDER));
 
@@ -56,15 +57,20 @@ public class Sidebar extends JPanel {
             group(g);
         }
         JPanel navHolder = new JPanel(new BorderLayout());
-        navHolder.setOpaque(false);
+        // Все части панели непрозрачные и сами закрашивают фон SIDEBAR: при перерисовке любой области
+        // (изменение размера окна, закрытие диалога) на экране не остаётся старых пикселей (DS §3 «Вмещаемость»).
+        navHolder.setOpaque(true);
+        navHolder.setBackground(Theme.SIDEBAR);
         navHolder.add(nav, BorderLayout.NORTH);
         JScrollPane scroll = new JScrollPane(navHolder);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
+        scroll.getViewport().setOpaque(true);
+        scroll.getViewport().setBackground(Theme.SIDEBAR);
         add(scroll, BorderLayout.CENTER);
 
-        footer.setOpaque(false);
+        footer.setOpaque(true);
+        footer.setBackground(Theme.SIDEBAR);
         footer.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER));
         add(footer, BorderLayout.SOUTH);
     }
@@ -163,7 +169,8 @@ public class Sidebar extends JPanel {
     private class NavList extends JPanel {
         NavList() {
             super(new MigLayout("insets 0 12 12 12, fillx, wrap 1, gap 0 4, hidemode 3", "[grow,fill]"));
-            setOpaque(false);
+            setOpaque(true);
+            setBackground(Theme.SIDEBAR);
         }
 
         @Override
