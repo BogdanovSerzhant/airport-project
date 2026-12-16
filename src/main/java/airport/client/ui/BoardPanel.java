@@ -4,8 +4,8 @@ import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
 import airport.client.ui.theme.Buttons;
 import airport.client.ui.theme.Card;
+import airport.client.ui.theme.DateField;
 import airport.client.ui.theme.EmptyState;
-import airport.client.ui.theme.Forms;
 import airport.client.ui.theme.Icons;
 import airport.client.ui.theme.PageHeader;
 import airport.client.ui.theme.Theme;
@@ -20,12 +20,10 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
-import javax.swing.JTextField;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 
 // Табло вылетов и прилётов с выбором даты и автообновлением раз в 15 секунд.
@@ -34,7 +32,7 @@ public class BoardPanel extends JPanel {
 
     private final JTabbedPane tabs = new JTabbedPane();
     private final View[] views = {new View(), new View()};
-    private final JTextField dateField = Forms.placeholder(new JTextField(LocalDate.now().toString(), 8), "гггг-мм-дд");
+    private final DateField dateField = new DateField();
     private final JButton refreshButton = Buttons.secondary("Обновить");
     private final JLabel statusLabel = new JLabel(" ");
     // Таймер живёт, пока панель в окне: addNotify запускает, removeNotify (dispose окна) останавливает.
@@ -53,7 +51,7 @@ public class BoardPanel extends JPanel {
         JButton today = Buttons.secondary("Сегодня");
         prev.setToolTipText("Предыдущий день");
         next.setToolTipText("Следующий день");
-        dateField.setToolTipText("Дата в формате гггг-мм-дд");
+        dateField.setDate(LocalDate.now());
         refreshButton.setIcon(Icons.get("refresh", 16));
         statusLabel.setFont(Theme.smallFont());
         statusLabel.setForeground(Theme.TEXT_MUTED);
@@ -71,12 +69,12 @@ public class BoardPanel extends JPanel {
         add(tabs, BorderLayout.CENTER);
 
         refreshButton.addActionListener(e -> refresh(true));
-        dateField.addActionListener(e -> refresh(true));
+        dateField.addChangeListener(() -> refresh(true));
         tabs.addChangeListener(e -> refresh(true));
         prev.addActionListener(e -> shiftDate(-1));
         next.addActionListener(e -> shiftDate(1));
         today.addActionListener(e -> {
-            dateField.setText(LocalDate.now().toString());
+            dateField.setDate(LocalDate.now());
             refresh(true);
         });
 
@@ -96,11 +94,8 @@ public class BoardPanel extends JPanel {
     }
 
     private void shiftDate(int days) {
-        try {
-            dateField.setText(LocalDate.parse(dateField.getText().trim()).plusDays(days).toString());
-        } catch (DateTimeParseException e) {
-            dateField.setText(LocalDate.now().toString());
-        }
+        LocalDate current = dateField.getDate();
+        dateField.setDate(current == null ? LocalDate.now() : current.plusDays(days));
         refresh(true);
     }
 
@@ -109,11 +104,9 @@ public class BoardPanel extends JPanel {
         if (loading) {
             return;
         }
-        LocalDate date;
-        try {
-            date = LocalDate.parse(dateField.getText().trim());
-        } catch (DateTimeParseException e) {
-            statusLabel.setText("Дата должна быть в формате гггг-мм-дд");
+        LocalDate date = dateField.getDate();
+        if (date == null) {
+            statusLabel.setText("Введите дату в формате ДД.ММ.ГГГГ");
             return;
         }
         int idx = tabs.getSelectedIndex();

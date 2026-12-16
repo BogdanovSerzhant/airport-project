@@ -5,12 +5,14 @@ import airport.client.api.ApiException;
 import airport.client.api.UiAsync;
 import airport.client.ui.theme.Buttons;
 import airport.client.ui.theme.Card;
+import airport.client.ui.theme.DateField;
 import airport.client.ui.theme.EmptyState;
 import airport.client.ui.theme.FlightStrip;
 import airport.client.ui.theme.Forms;
 import airport.client.ui.theme.ListPanel;
 import airport.client.ui.theme.PageHeader;
 import airport.client.ui.theme.Theme;
+import airport.client.ui.theme.TimeField;
 import airport.client.ui.theme.UiScale;
 import airport.client.ui.theme.WrapLayout;
 import airport.common.Times;
@@ -30,7 +32,6 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -54,17 +55,19 @@ public class SearchPanel extends JPanel {
     private final JComboBox<String> fromBox = new JComboBox<>();
     private final JComboBox<String> toBox = new JComboBox<>();
     private final JComboBox<String> classBox = new JComboBox<>(CLASS_LABELS);
-    private final JTextField dateField = Forms.placeholder(new JTextField(LocalDate.now().toString(), 8),
-            "гггг-мм-дд");
+    private final DateField dateField = new DateField();
     private final JCheckBox flexBox = new JCheckBox("±3 дня");
-    private final JTextField timeFromField = Forms.placeholder(new JTextField(4), "чч:мм");
-    private final JTextField timeToField = Forms.placeholder(new JTextField(4), "чч:мм");
+    private final TimeField timeFromField = new TimeField();
+    private final TimeField timeToField = new TimeField();
     private final JButton searchButton = Buttons.primary("Найти");
     private final ListPanel results = new ListPanel(new MigLayout("insets 0, fillx, wrap 1, gap 0 12", "[grow]"));
 
     // user == null — гость.
     public SearchPanel(LoginResponse user) {
         this.user = user;
+        dateField.setMinDate(LocalDate.now());
+        dateField.setDate(LocalDate.now());
+        timeToField.setAllowEndOfDay(true);
         setLayout(new BorderLayout());
         setOpaque(false);
         add(new PageHeader("Поиск рейсов", "Найдите рейс и забронируйте место"), BorderLayout.NORTH);
@@ -97,9 +100,9 @@ public class SearchPanel extends JPanel {
         tomorrow.addActionListener(e -> setDay(1));
         afterTomorrow.addActionListener(e -> setDay(2));
         flexBox.setOpaque(false);
-        Forms.row(form, "Дата", flow(dateField, today, tomorrow, afterTomorrow, flexBox));
+        Forms.row(form, "Дата", flow(dateField.withHint(), today, tomorrow, afterTomorrow, flexBox));
 
-        Forms.row(form, "Вылет с", flow(timeFromField, new JLabel("до"), timeToField,
+        Forms.row(form, "Вылет с", flow(timeFromField.withHint(), new JLabel("до"), timeToField.withHint(),
                 partButton("Утро", "06:00", "12:00"), partButton("День", "12:00", "18:00"),
                 partButton("Вечер", "18:00", "24:00"), partButton("Ночь", "00:00", "06:00"),
                 partButton("Любое время", "", "")));
@@ -126,14 +129,14 @@ public class SearchPanel extends JPanel {
     private JButton partButton(String text, String from, String to) {
         JButton b = Buttons.secondary(text);
         b.addActionListener(e -> {
-            timeFromField.setText(from);
-            timeToField.setText(to);
+            timeFromField.setText24(from);
+            timeToField.setText24(to);
         });
         return b;
     }
 
     private void setDay(int plusDays) {
-        dateField.setText(LocalDate.now().plusDays(plusDays).toString());
+        dateField.setDate(LocalDate.now().plusDays(plusDays));
         search();
     }
 
@@ -175,8 +178,16 @@ public class SearchPanel extends JPanel {
     }
 
     private String buildUrl() {
-        LocalDate date = Inputs.parseDate(dateField.getText());
-        dateField.setText(date.toString());
+        dateField.commit();
+        timeFromField.commit();
+        timeToField.commit();
+        LocalDate date = dateField.getDate();
+        if (date == null) {
+            throw new IllegalArgumentException(dateField.isInvalid() ? "Проверьте дату" : "Введите дату");
+        }
+        if (timeFromField.isInvalid() || timeToField.isInvalid()) {
+            throw new IllegalArgumentException("Проверьте время вылета: нужно ЧЧ:ММ");
+        }
         StringBuilder sb = new StringBuilder("/api/flights/search?from=")
                 .append(ApiClient.enc((String) fromBox.getSelectedItem()))
                 .append("&date=").append(date)
@@ -189,14 +200,13 @@ public class SearchPanel extends JPanel {
         if (cabin != null) {
             sb.append("&class=").append(cabin);
         }
-        String tf = timeFromField.getText().trim();
-        String tt = timeToField.getText().trim();
-        if (!tf.isEmpty() || !tt.isEmpty()) {
-            if (tf.isEmpty() || tt.isEmpty()) {
+        String tf = timeFromField.getText24();
+        String tt = timeToField.getText24();
+        if (tf != null || tt != null) {
+            if (tf == null || tt == null) {
                 throw new IllegalArgumentException("Заполните оба поля времени или очистите оба");
             }
-            sb.append("&timeFrom=").append(ApiClient.enc(Inputs.parseClock(tf)))
-                    .append("&timeTo=").append(ApiClient.enc(Inputs.parseClock(tt)));
+            sb.append("&timeFrom=").append(ApiClient.enc(tf)).append("&timeTo=").append(ApiClient.enc(tt));
         }
         return sb.toString();
     }
@@ -250,7 +260,7 @@ public class SearchPanel extends JPanel {
     private JPanel priceStrip(List<DayPrice> calendar) {
         JPanel strip = new JPanel(new WrapLayout(8, 8));
         strip.setOpaque(false);
-        String current = dateField.getText().trim();
+        String current = dateField.getIso();
         List<JButton> days = new ArrayList<>();
         int width = 0;
         for (DayPrice d : calendar) {
@@ -265,7 +275,7 @@ public class SearchPanel extends JPanel {
                     + "hoverBackground: #FFFFFF; focusedBackground: #FFFFFF");
             b.setEnabled(d.minPrice() != null || selected);
             b.addActionListener(e -> {
-                dateField.setText(d.date());
+                dateField.setDate(LocalDate.parse(d.date()));
                 search();
             });
             days.add(b);
