@@ -6,10 +6,12 @@ import airport.common.dto.CreateBookingRequest;
 import airport.common.dto.LoginRequest;
 import airport.common.dto.PassengerRequest;
 import airport.common.dto.RegisterRequest;
+import airport.common.dto.ScanRequest;
 import airport.common.dto.SeatChangeRequest;
 import airport.server.service.AuthService;
 import airport.server.service.BaggageService;
 import airport.server.service.BoardService;
+import airport.server.service.BoardingService;
 import airport.server.service.BookingService;
 import airport.server.service.CheckInService;
 import airport.server.service.PassengerService;
@@ -99,6 +101,11 @@ public final class Routes {
                     timeFrom == null || timeFrom.isBlank() ? null : timeFrom,
                     timeTo == null || timeTo.isBlank() ? null : timeTo);
         });
+        BoardingService boarding = new BoardingService();
+        router.add("GET", "/api/flights/gate-list", r -> {
+            r.requireRole("AGENT", "ADMIN");
+            return boarding.gateList(LocalDateTime.now());
+        });
         router.add("GET", "/api/flights/{id}", r -> search.details((int) r.pathId(1)));
         router.add("GET", "/api/flights/{id}/seats", r -> seatMap.getSeatMap((int) r.pathId(1)));
 
@@ -132,6 +139,17 @@ public final class Routes {
             baggage.remove(r.user(), (int) r.pathId(1));
             return Map.of();
         });
+
+        router.add("POST", "/api/flights/{id}/boarding/start", r -> boarding.startBoarding(
+                r.requireRole("AGENT", "ADMIN"), (int) r.pathId(1)));
+        router.add("POST", "/api/flights/{id}/boarding/scan", r -> boarding.scan(
+                r.requireRole("AGENT", "ADMIN"), (int) r.pathId(1), r.body(ScanRequest.class).code()));
+        router.add("POST", "/api/flights/{id}/boarding/close", r -> {
+            Session s = r.requireRole("AGENT", "ADMIN");
+            return boarding.closeBoarding((int) r.pathId(1), LocalDateTime.now(), s.userId(), false);
+        });
+        router.add("GET", "/api/flights/{id}/load-sheet", r -> boarding.loadSheet(
+                r.requireRole("AGENT", "ADMIN"), (int) r.pathId(1)));
 
         PassengerService passengers = new PassengerService();
         router.add("GET", "/api/passengers", r -> {
