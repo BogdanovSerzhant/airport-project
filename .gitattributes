@@ -1,0 +1,6 @@
+* text=auto
+*.java text eol=crlf
+*.sql text eol=crlf
+*.md text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf

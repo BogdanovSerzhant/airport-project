@@ -4,8 +4,11 @@ import airport.client.api.ApiClient;
 import airport.client.ui.LoginFrame;
 import airport.client.ui.MainFrame;
 import airport.common.dto.LoginResponse;
+import com.formdev.flatlaf.FlatLightLaf;
 
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import java.awt.Color;
 import java.awt.Frame;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -15,6 +18,7 @@ import java.util.Properties;
 public class ClientMain {
 
     public static void main(String[] args) {
+        setupLookAndFeel();
         ApiClient.get().setBaseUrl(readServerUrl());
         boolean board = Arrays.asList(args).contains("--board");
         SwingUtilities.invokeLater(() -> {
@@ -24,6 +28,15 @@ public class ClientMain {
                 showLogin(null);
             }
         });
+    }
+
+    // Вся настройка внешнего вида в одном месте, до создания любых окон.
+    private static void setupLookAndFeel() {
+        FlatLightLaf.setup();
+        UIManager.put("Button.arc", 8);
+        UIManager.put("Component.arc", 8);
+        UIManager.put("TextComponent.arc", 8);
+        UIManager.put("Table.alternateRowColor", new Color(0xF7F8FA));
     }
 
     // Единственное место для флага --board: полноэкранное табло появится в Task 18.
