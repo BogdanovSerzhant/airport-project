@@ -53,7 +53,9 @@ public class FlightStrip extends JPanel {
     private void build() {
         removeAll();
         if (compact) {
-            setLayout(new MigLayout("insets 8 0 8 0, fillx, gap 12", "[][60:100:160,fill][]16[][][]push[]", "[center]"));
+            // Колонки: время, маршрут, время, рейс, города, дата, плашка, справа trailing.
+            setLayout(new MigLayout("insets 8 0 8 0, fillx, gap 12", "[][60:100:160,fill][]16[][][]push[][]",
+                    "[center]"));
             add(time(departure));
             add(new RouteLine());
             add(time(arrival));
@@ -102,7 +104,7 @@ public class FlightStrip extends JPanel {
 
     // Линия маршрута с самолётиком посередине.
     private static class RouteLine extends JComponent {
-        private final Icon plane = Icons.get("plane", 16, Theme.TEXT_MUTED);
+        private final Icon plane = Icons.get("plane", 16, Theme.WARM);
 
         @Override
         public Dimension getPreferredSize() {
@@ -116,7 +118,7 @@ public class FlightStrip extends JPanel {
             int y = getHeight() / 2;
             int gap = plane.getIconWidth() / 2 + UiScale.px(6);
             int mid = getWidth() / 2;
-            g2.setColor(Theme.BORDER);
+            g2.setColor(Theme.WARM);
             g2.setStroke(new BasicStroke(UiScale.px(1) * 1.5f));
             g2.drawLine(0, y, mid - gap, y);
             g2.drawLine(mid + gap, y, getWidth(), y);

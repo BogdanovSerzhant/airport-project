@@ -21,8 +21,14 @@ public final class Buttons {
         return b;
     }
 
+    // Белая с рамкой WARM, при наведении фон WARM_SOFT.
     public static JButton secondary(String text) {
-        return new JButton(text);
+        JButton b = new JButton(text);
+        b.putClientProperty(FlatClientProperties.STYLE, "background: #FFFFFF; foreground: #1F2937;"
+                + "borderColor: #D97757; hoverBorderColor: #D97757; focusedBorderColor: #D97757;"
+                + "pressedBorderColor: #D97757; hoverBackground: #FBEAE4; pressedBackground: #F6D5C8;"
+                + "focusedBackground: #FFFFFF");
+        return b;
     }
 
     public static JButton danger(String text) {

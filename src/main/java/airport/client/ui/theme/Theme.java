@@ -1,12 +1,22 @@
 package airport.client.ui.theme;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatLaf;
+import com.formdev.flatlaf.ui.FlatBorder;
 
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.plaf.ColorUIResource;
+import java.awt.AWTEvent;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.awt.event.MouseEvent;
 import java.util.Arrays;
 import java.util.Map;
 
@@ -21,6 +31,10 @@ public final class Theme {
     public static final Color TEXT_MUTED = new Color(0x6B7280);
     public static final Color ACCENT = new Color(0x2563EB);
     public static final Color ACCENT_SOFT = new Color(0xE8EFFD);
+    // Второй акцент — только линии и рамки: фокус и наведение у полей, рамка вторичных кнопок,
+    // полоска активного пункта меню, маршрут в полосе рейса. Заливок оранжевым нет.
+    public static final Color WARM = new Color(0xD97757);
+    public static final Color WARM_SOFT = new Color(0xFBEAE4);
     public static final Color ROW_ALT = new Color(0xFAFBFC);
     public static final Color HIGHLIGHT = new Color(0xFEF3C7);
 
@@ -40,6 +54,9 @@ public final class Theme {
 
     private static final String FONT = "Segoe UI";
     private static final String FONT_SEMIBOLD = "Segoe UI Semibold";
+    // Рамка поля под указателем. В FlatLaf 3.8 у FlatBorder нет ключа hoverBorderColor (проверено javap),
+    // поэтому рамка ставится стилем на время наведения.
+    private static final String FIELD_HOVER_STYLE = "borderColor: #D97757";
     private static boolean semiboldAvailable;
 
     private Theme() {
@@ -47,8 +64,17 @@ public final class Theme {
 
     // Вызывается до FlatLightLaf.setup(): шрифт по умолчанию Segoe UI 13 в синтаксисе FlatLaf.
     // FlatLaf сам применяет масштаб и, если Segoe UI нет в системе, оставляет свой шрифт по умолчанию.
+    // Фокус тоже задаётся здесь, чтобы производные ключи FlatLaf (Button.focusedBorderColor,
+    // Button.hoverBorderColor, CheckBox.icon.focusedBorderColor) получили WARM: рамка WARM
+    // и внутри неё мягкое кольцо 1 px — WARM с альфой 35 % (0x59). Кольцо внутреннее: внешнее
+    // (focusWidth > 0) FlatLaf отдаёт MigLayout как visual padding, и у краёв панелей с insets 0
+    // кнопки обрезаются на 2 px.
     public static void preSetup() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("defaultFont", "13 \"" + FONT + "\""));
+        FlatLaf.setGlobalExtraDefaults(Map.of(
+                "defaultFont", "13 \"" + FONT + "\"",
+                "Component.focusedBorderColor", "#D97757",
+                "Component.focusColor", "#D9775759",
+                "Component.innerFocusWidth", "1"));
     }
 
     // Вызывается сразу после FlatLightLaf.setup().
@@ -59,7 +85,6 @@ public final class Theme {
         UIManager.put("Button.arc", ARC_CONTROL);
         UIManager.put("Component.arc", ARC_CONTROL);
         UIManager.put("TextComponent.arc", ARC_CONTROL);
-        UIManager.put("Component.focusColor", res(ACCENT));
         UIManager.put("Component.borderColor", res(BORDER));
         UIManager.put("Panel.background", res(CANVAS));
         UIManager.put("Label.foreground", res(TEXT));
@@ -81,6 +106,36 @@ public final class Theme {
         UIManager.put("TableHeader.bottomSeparatorColor", res(BORDER));
         UIManager.put("TabbedPane.background", res(CANVAS));
         UIManager.put("TabbedPane.underlineColor", res(ACCENT));
+        installFieldHover();
+    }
+
+    // Поле ввода или комбобокс под указателем получает рамку WARM; уход указателя внутрь кнопки
+    // комбобокса наведение не снимает.
+    private static void installFieldHover() {
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            MouseEvent me = (MouseEvent) e;
+            if (me.getID() != MouseEvent.MOUSE_ENTERED && me.getID() != MouseEvent.MOUSE_EXITED) {
+                return;
+            }
+            JComponent field = hoverTarget(me.getComponent());
+            if (field == null) {
+                return;
+            }
+            boolean inside = me.getID() == MouseEvent.MOUSE_ENTERED
+                    || field.contains(SwingUtilities.convertPoint(me.getComponent(), me.getPoint(), field));
+            Object style = field.getClientProperty(FlatClientProperties.STYLE);
+            if (inside && style == null) {
+                field.putClientProperty(FlatClientProperties.STYLE, FIELD_HOVER_STYLE);
+            } else if (!inside && FIELD_HOVER_STYLE.equals(style)) {
+                field.putClientProperty(FlatClientProperties.STYLE, null);
+            }
+        }, AWTEvent.MOUSE_EVENT_MASK);
+    }
+
+    private static JComponent hoverTarget(Component c) {
+        Component combo = c instanceof JComboBox<?> ? c : SwingUtilities.getAncestorOfClass(JComboBox.class, c);
+        JComponent field = combo != null ? (JComponent) combo : c instanceof JTextField t ? t : null;
+        return field != null && field.isEnabled() && field.getBorder() instanceof FlatBorder ? field : null;
     }
 
     public static Font font(int size) {

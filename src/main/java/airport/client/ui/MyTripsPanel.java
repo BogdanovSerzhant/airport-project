@@ -2,6 +2,15 @@ package airport.client.ui;
 
 import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
+import airport.client.ui.theme.Buttons;
+import airport.client.ui.theme.Card;
+import airport.client.ui.theme.EmptyState;
+import airport.client.ui.theme.FlightStrip;
+import airport.client.ui.theme.Icons;
+import airport.client.ui.theme.ListPanel;
+import airport.client.ui.theme.PageHeader;
+import airport.client.ui.theme.Theme;
+import airport.client.ui.theme.UiScale;
 import airport.common.Times;
 import airport.common.dto.BookingView;
 import airport.common.dto.CancelResult;
@@ -9,41 +18,43 @@ import airport.common.dto.FareView;
 import airport.common.dto.FlightDetails;
 import airport.common.dto.SeatChangeRequest;
 import com.google.gson.reflect.TypeToken;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.FlowLayout;
 import java.awt.event.HierarchyEvent;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-// «Мои поездки»: карточки броней пассажира с отменой и сменой места.
+// «Мои поездки»: по полосе рейса на бронь (код брони, место, статус, действия справа), отмена и смена места.
 public class MyTripsPanel extends JPanel {
-    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
-    private final JPanel list = new JPanel();
-    private final JButton refreshButton = new JButton("Обновить");
+    private final Runnable onFindFlight;
+    private final ListPanel content = new ListPanel(new MigLayout("insets 0, fillx, wrap 1, gap 0 12", "[grow]"));
+    private final JButton refreshButton = Buttons.secondary("Обновить");
 
-    public MyTripsPanel() {
+    // onFindFlight — переход к поиску из пустого состояния.
+    public MyTripsPanel(Runnable onFindFlight) {
+        this.onFindFlight = onFindFlight;
         setLayout(new BorderLayout());
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        top.add(refreshButton);
-        add(top, BorderLayout.NORTH);
-        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.add(list, BorderLayout.NORTH);
-        add(new JScrollPane(wrap), BorderLayout.CENTER);
+        setOpaque(false);
+        refreshButton.setIcon(Icons.get("refresh", 16));
+        PageHeader header = new PageHeader("Мои поездки", "Ваши брони: смена места и отмена");
+        header.addAction(refreshButton);
+        add(header, BorderLayout.NORTH);
+        add(content.scroll(), BorderLayout.CENTER);
 
         refreshButton.addActionListener(e -> refresh());
-        // Брони меняются в других разделах (поиск), поэтому обновляем при каждом показе вкладки.
+        // Брони меняются в других разделах (поиск), поэтому обновляем при каждом показе раздела.
         addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()) {
                 refresh();
@@ -56,63 +67,91 @@ public class MyTripsPanel extends JPanel {
         UiAsync.run(this,
                 () -> ApiClient.get().get("/api/bookings/my", new TypeToken<List<BookingView>>() { }.getType()),
                 (List<BookingView> bookings) -> showTrips(bookings),
+                ex -> show(new EmptyState("ticket", ex.getMessage(), "Обновить", this::refresh)),
                 () -> refreshButton.setEnabled(true));
     }
 
     private void showTrips(List<BookingView> bookings) {
-        list.removeAll();
         if (bookings.isEmpty()) {
-            JLabel empty = new JLabel("Броней нет", JLabel.CENTER);
-            empty.setBorder(BorderFactory.createEmptyBorder(40, 0, 0, 0));
-            empty.setAlignmentX(CENTER_ALIGNMENT);
-            list.add(empty);
+            show(new EmptyState("ticket", "Броней пока нет", "Найти рейс", onFindFlight));
+            return;
         }
-        for (BookingView b : bookings) {
-            list.add(card(b));
+        JPanel list = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gap 0", "[grow,fill]"));
+        list.setOpaque(false);
+        for (int i = 0; i < bookings.size(); i++) {
+            JPanel trip = trip(bookings.get(i));
+            if (i > 0) {
+                trip.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER));
+            }
+            list.add(trip);
         }
-        list.revalidate();
-        list.repaint();
+        Card card = new Card();
+        int pad = UiScale.px(Theme.PAD_CARD);
+        card.setBorder(BorderFactory.createEmptyBorder(UiScale.px(4), pad, UiScale.px(4), pad));
+        card.setContent(list);
+        content.removeAll();
+        content.add(card, "growx");
+        content.revalidate();
+        content.repaint();
     }
 
-    private JPanel card(BookingView b) {
-        JPanel card = new JPanel(new BorderLayout(10, 4));
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createEmptyBorder(6, 10, 0, 10),
-                BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(Color.LIGHT_GRAY),
-                        BorderFactory.createEmptyBorder(8, 10, 8, 10))));
-        StringBuilder sb = new StringBuilder("<html><b>").append(b.pnr()).append("</b> · ")
-                .append(b.flightNumber()).append(" · ").append(b.from()).append(" → ").append(b.to())
-                .append("<br>Вылет ").append(Times.parse(b.departureTime()).format(DATE_TIME))
-                .append(" · рейс: ").append(Labels.flightStatus(b.flightStatus()))
-                .append("<br>").append(b.passengerName()).append(" · ").append(Labels.fare(b.fareCode()))
-                .append(" · место ").append(b.seatNumber() == null ? "не выбрано" : b.seatNumber())
-                .append("<br>Статус: <b>").append(Labels.bookingStatus(b.status())).append("</b> · итого ")
-                .append(String.format("%.2f", b.total())).append(" BYN");
-        if (b.refund() != null) {
-            sb.append(" · возврат ").append(String.format("%.2f", b.refund())).append(" BYN");
-        }
-        if (b.checkInNote() != null && !b.checkInNote().isBlank()) {
-            sb.append("<br><font color='#b45000'>").append(b.checkInNote()).append("</font>");
-        }
-        card.add(new JLabel(sb.append("</html>").toString()), BorderLayout.CENTER);
+    private void show(JComponent state) {
+        content.removeAll();
+        content.add(state, "growx, gaptop 40");
+        content.revalidate();
+        content.repaint();
+    }
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+    // Полоса рейса с плашкой статуса брони и действиями; ниже — код брони, место, тариф и сумма.
+    private JPanel trip(BookingView b) {
+        LocalDateTime dep = Times.parse(b.departureTime());
+        LocalDateTime arr = Times.parse(b.arrivalTime());
+        FlightStrip strip = new FlightStrip(dep.format(CLOCK), arr.format(CLOCK), b.from(), b.to(),
+                b.flightNumber(), dep.format(DATE), Labels.bookingStatus(b.status()),
+                Labels.bookingStatusCode(b.status()));
         // Task 13: сюда добавляются кнопки онлайн-регистрации и посадочного талона.
         if ("CONFIRMED".equals(b.status())) {
-            JButton changeSeat = new JButton("Сменить место");
-            JButton cancel = new JButton("Отменить");
+            JButton changeSeat = Buttons.secondary("Сменить место");
+            JButton cancel = Buttons.danger("Отменить");
             changeSeat.addActionListener(e -> changeSeat(b, changeSeat));
             cancel.addActionListener(e -> cancel(b, cancel));
+            JPanel actions = new JPanel(new MigLayout("insets 0, gap 8", "", "[center]"));
+            actions.setOpaque(false);
             actions.add(changeSeat);
             actions.add(cancel);
+            strip.setTrailing(actions);
         }
-        card.add(actions, BorderLayout.EAST);
-        return card;
+
+        StringBuilder sb = new StringBuilder(b.passengerName()).append(", код брони ").append(b.pnr())
+                .append(", место ").append(b.seatNumber() == null ? "не выбрано" : b.seatNumber())
+                .append(", ").append(Labels.fare(b.fareCode()))
+                .append(", итого ").append(String.format("%.2f", b.total())).append(" BYN");
+        if (b.refund() != null) {
+            sb.append(", возврат ").append(String.format("%.2f", b.refund())).append(" BYN");
+        }
+        if (!"SCHEDULED".equals(b.flightStatus())) {
+            sb.append(", рейс: ").append(Labels.flightStatus(b.flightStatus()).toLowerCase());
+        }
+        JPanel trip = new JPanel(new MigLayout("insets 0 0 12 0, fillx, wrap 1, gap 0 4", "[grow,fill]"));
+        trip.setOpaque(false);
+        trip.add(strip);
+        trip.add(muted(sb.toString()));
+        if (b.checkInNote() != null && !b.checkInNote().isBlank()) {
+            trip.add(muted(b.checkInNote()));
+        }
+        return trip;
+    }
+
+    private static JLabel muted(String text) {
+        JLabel l = new JLabel(text);
+        l.setFont(Theme.smallFont());
+        l.setForeground(Theme.TEXT_MUTED);
+        return l;
     }
 
     private void changeSeat(BookingView b, JButton button) {
-        String seat = SeatMapDialog.choose(SwingUtilities.getWindowAncestor(this), b.flightId(), b.cabinClass());
+        String seat = SeatMapDialog.choose(SwingUtilities.getWindowAncestor(this), b.flightId(), b.cabinClass(),
+                b.seatNumber());
         if (seat == null || seat.equals(b.seatNumber())) {
             return;
         }

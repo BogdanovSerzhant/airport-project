@@ -1,148 +1,131 @@
 package airport.client.ui;
 
 import airport.client.api.ApiClient;
+import airport.client.api.ApiException;
 import airport.client.api.UiAsync;
+import airport.client.ui.theme.Buttons;
+import airport.client.ui.theme.Card;
+import airport.client.ui.theme.EmptyState;
+import airport.client.ui.theme.FlightStrip;
+import airport.client.ui.theme.Forms;
+import airport.client.ui.theme.ListPanel;
+import airport.client.ui.theme.PageHeader;
+import airport.client.ui.theme.Theme;
+import airport.client.ui.theme.UiScale;
 import airport.common.Times;
 import airport.common.dto.DayPrice;
 import airport.common.dto.FlightSearchResult;
 import airport.common.dto.LoginResponse;
 import airport.common.dto.SearchResponse;
+import com.formdev.flatlaf.FlatClientProperties;
 import com.google.gson.reflect.TypeToken;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
-import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.FlowLayout;
-import java.awt.GridLayout;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
-// Поиск рейсов: город, дата, класс, окно времени, календарь цен ±3 дня и ближайшие рейсы вне окна.
+// Поиск рейсов: карточка параметров (город, дата, класс, окно времени), полоса цен ±3 дня,
+// список рейсов полосами FlightStrip и ближайшие рейсы вне окна времени.
 public class SearchPanel extends JPanel {
     private static final String ANY_CITY = "Любой город";
     private static final String[] CLASS_LABELS = {"Любой", "Эконом", "Бизнес"};
     private static final String[] CLASS_CODES = {null, "ECONOMY", "BUSINESS"};
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("dd.MM");
-    private static final DateTimeFormatter SHORT_DATE_TIME = DateTimeFormatter.ofPattern("dd.MM HH:mm");
-    private static final String[] COLUMNS = {"Рейс", "Куда", "Вылет", "Прилёт", "В пути", "Эконом", "Бизнес"};
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     private final LoginResponse user;
     private final JComboBox<String> fromBox = new JComboBox<>();
     private final JComboBox<String> toBox = new JComboBox<>();
     private final JComboBox<String> classBox = new JComboBox<>(CLASS_LABELS);
-    private final JTextField dateField = new JTextField(LocalDate.now().toString(), 9);
+    private final JTextField dateField = Forms.placeholder(new JTextField(LocalDate.now().toString(), 8),
+            "гггг-мм-дд");
     private final JCheckBox flexBox = new JCheckBox("±3 дня");
-    private final JTextField timeFromField = new JTextField(5);
-    private final JTextField timeToField = new JTextField(5);
-    private final JButton searchButton = new JButton("Найти");
-    private final JButton selectButton = new JButton("Выбрать тариф ►");
-    private final JPanel calendarPanel = new JPanel(new GridLayout(1, 0, 4, 0));
-    private final JPanel nearestPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
-    private final DefaultTableModel model = new DefaultTableModel(COLUMNS, 0) {
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
-    };
-    private final JTable table = new JTable(model);
-    private final JLabel statusLabel = new JLabel(" ");
-    private List<FlightSearchResult> shown = new ArrayList<>();
+    private final JTextField timeFromField = Forms.placeholder(new JTextField(4), "чч:мм");
+    private final JTextField timeToField = Forms.placeholder(new JTextField(4), "чч:мм");
+    private final JButton searchButton = Buttons.primary("Найти");
+    private final ListPanel results = new ListPanel(new MigLayout("insets 0, fillx, wrap 1, gap 0 12", "[grow]"));
 
     // user == null — гость.
     public SearchPanel(LoginResponse user) {
         this.user = user;
         setLayout(new BorderLayout());
+        setOpaque(false);
+        add(new PageHeader("Поиск рейсов", "Найдите рейс и забронируйте место"), BorderLayout.NORTH);
 
-        JPanel top = new JPanel();
-        top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
-        top.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-        top.add(row(new JLabel("Откуда"), fromBox, new JLabel("Куда"), toBox, new JLabel("Класс"), classBox));
-
-        JButton today = new JButton("Сегодня");
-        JButton tomorrow = new JButton("Завтра");
-        JButton afterTomorrow = new JButton("Послезавтра");
-        today.addActionListener(e -> setDay(0));
-        tomorrow.addActionListener(e -> setDay(1));
-        afterTomorrow.addActionListener(e -> setDay(2));
-        top.add(row(new JLabel("Дата (гггг-мм-дд)"), dateField, today, tomorrow, afterTomorrow, flexBox, searchButton));
-
-        top.add(row(new JLabel("Время вылета с"), timeFromField, new JLabel("до"), timeToField,
-                partButton("Утро", "06:00", "12:00"), partButton("День", "12:00", "18:00"),
-                partButton("Вечер", "18:00", "24:00"), partButton("Ночь", "00:00", "06:00"),
-                clearTimeButton()));
-
-        calendarPanel.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8));
-        calendarPanel.setVisible(false);
-        top.add(calendarPanel);
-        top.add(nearestPanel);
-        add(top, BorderLayout.NORTH);
-
-        table.setRowHeight(24);
-        table.getTableHeader().setReorderingAllowed(false);
-        add(new JScrollPane(table), BorderLayout.CENTER);
-
-        JPanel bottom = new JPanel(new BorderLayout());
-        bottom.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-        bottom.add(statusLabel, BorderLayout.CENTER);
-        selectButton.setEnabled(false);
-        bottom.add(selectButton, BorderLayout.EAST);
-        add(bottom, BorderLayout.SOUTH);
+        JPanel page = new JPanel(new BorderLayout(0, 0));
+        page.setOpaque(false);
+        page.add(paramsCard(), BorderLayout.NORTH);
+        results.setBorder(BorderFactory.createEmptyBorder(UiScale.px(Theme.GAP_CARDS), 0, 0, 0));
+        page.add(results.scroll(), BorderLayout.CENTER);
+        add(page, BorderLayout.CENTER);
 
         searchButton.setEnabled(false);
         searchButton.addActionListener(e -> search());
         dateField.addActionListener(e -> search());
-        selectButton.addActionListener(e -> openWizard(selectedFlight()));
-        table.getSelectionModel().addListSelectionListener(e -> selectButton.setEnabled(selectedFlight() != null));
-        table.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
-                    openWizard(selectedFlight());
-                }
-            }
-        });
-
+        showMessage(new EmptyState("search", "Задайте город и дату, затем нажмите «Найти»", null, null));
         loadCities();
     }
 
-    private static JPanel row(java.awt.Component... items) {
-        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 3));
-        for (java.awt.Component c : items) {
+    // Карточка параметров не шире 760 и стоит слева (DS §3).
+    private JPanel paramsCard() {
+        JPanel form = new JPanel(new MigLayout("insets 0, gap 12 10", "[right][]"));
+        form.setOpaque(false);
+
+        Forms.row(form, "Откуда", flow(fromBox, new JLabel("Куда"), toBox, new JLabel("Класс"), classBox));
+
+        JButton today = Buttons.secondary("Сегодня");
+        JButton tomorrow = Buttons.secondary("Завтра");
+        JButton afterTomorrow = Buttons.secondary("Послезавтра");
+        today.addActionListener(e -> setDay(0));
+        tomorrow.addActionListener(e -> setDay(1));
+        afterTomorrow.addActionListener(e -> setDay(2));
+        flexBox.setOpaque(false);
+        Forms.row(form, "Дата", flow(dateField, today, tomorrow, afterTomorrow, flexBox));
+
+        Forms.row(form, "Вылет с", flow(timeFromField, new JLabel("до"), timeToField,
+                partButton("Утро", "06:00", "12:00"), partButton("День", "12:00", "18:00"),
+                partButton("Вечер", "18:00", "24:00"), partButton("Ночь", "00:00", "06:00"),
+                partButton("Любое время", "", "")));
+        form.add(searchButton, "skip 1, right, gaptop 4");
+
+        Card card = new Card();
+        card.setContent(form);
+        JPanel holder = new JPanel(new MigLayout("insets 0, gap 0", "[]push"));
+        holder.setOpaque(false);
+        holder.add(card, "wmax 760");
+        return holder;
+    }
+
+    private static JPanel flow(JComponent... items) {
+        JPanel p = new JPanel(new MigLayout("insets 0, gap 8", "", "[center]"));
+        p.setOpaque(false);
+        for (JComponent c : items) {
             p.add(c);
         }
         return p;
     }
 
+    // Пустые from/to — «Любое время».
     private JButton partButton(String text, String from, String to) {
-        JButton b = new JButton(text);
+        JButton b = Buttons.secondary(text);
         b.addActionListener(e -> {
             timeFromField.setText(from);
             timeToField.setText(to);
-        });
-        return b;
-    }
-
-    private JButton clearTimeButton() {
-        JButton b = new JButton("Любое время");
-        b.addActionListener(e -> {
-            timeFromField.setText("");
-            timeToField.setText("");
         });
         return b;
     }
@@ -156,6 +139,8 @@ public class SearchPanel extends JPanel {
         UiAsync.run(this,
                 () -> ApiClient.get().get("/api/cities", new TypeToken<List<String>>() { }.getType()),
                 (List<String> cities) -> {
+                    fromBox.removeAllItems();
+                    toBox.removeAllItems();
                     for (String c : cities) {
                         fromBox.addItem(c);
                         toBox.addItem(c);
@@ -164,12 +149,11 @@ public class SearchPanel extends JPanel {
                     toBox.setSelectedIndex(0);
                     fromBox.setSelectedItem("Минск");
                     searchButton.setEnabled(true);
-                });
-    }
-
-    private FlightSearchResult selectedFlight() {
-        int r = table.getSelectedRow();
-        return r >= 0 && r < shown.size() ? shown.get(r) : null;
+                    showMessage(new EmptyState("search", "Задайте город и дату, затем нажмите «Найти»",
+                            null, null));
+                },
+                ex -> showError(ex, this::loadCities),
+                null);
     }
 
     private void search() {
@@ -185,7 +169,7 @@ public class SearchPanel extends JPanel {
         }
         searchButton.setEnabled(false);
         UiAsync.run(this, () -> ApiClient.get().get(url, SearchResponse.class), this::show,
-                () -> searchButton.setEnabled(true));
+                ex -> showError(ex, this::search), () -> searchButton.setEnabled(true));
     }
 
     private String buildUrl() {
@@ -216,77 +200,157 @@ public class SearchPanel extends JPanel {
     }
 
     private void show(SearchResponse resp) {
-        shown = resp.flights() == null ? new ArrayList<>() : resp.flights();
-        model.setRowCount(0);
-        for (FlightSearchResult f : shown) {
-            model.addRow(new Object[]{f.flightNumber(), f.to(), time(f.departureTime()), time(f.arrivalTime()),
-                    duration(f.durationMinutes()), seats(f.freeEconomy(), f.minPriceEconomy()),
-                    seats(f.freeBusiness(), f.minPriceBusiness())});
+        List<FlightSearchResult> flights = resp.flights() == null ? new ArrayList<>() : resp.flights();
+        results.removeAll();
+        if (resp.calendar() != null && !resp.calendar().isEmpty()) {
+            results.add(priceStrip(resp.calendar()));
         }
-        showCalendar(resp.calendar());
-        showNearest(resp);
-        statusLabel.setText(shown.isEmpty() ? "Рейсов не найдено" : "Найдено рейсов: " + shown.size());
-    }
-
-    private void showCalendar(List<DayPrice> calendar) {
-        calendarPanel.removeAll();
-        calendarPanel.setVisible(calendar != null && !calendar.isEmpty());
-        if (calendar != null) {
-            String current = dateField.getText().trim();
-            for (DayPrice d : calendar) {
-                String price = d.minPrice() == null ? "—" : String.format("%.0f", d.minPrice());
-                JButton b = new JButton("<html><center>" + LocalDate.parse(d.date()).format(SHORT_DATE)
-                        + "<br>" + price + "</center></html>");
-                b.setEnabled(d.minPrice() != null || !d.date().equals(current));
-                if (d.date().equals(current)) {
-                    b.setBackground(new Color(190, 215, 250));
-                }
-                b.addActionListener(e -> {
-                    dateField.setText(d.date());
-                    search();
-                });
-                calendarPanel.add(b);
-            }
-            calendarPanel.add(new JLabel(" BYN от"));
-        }
-        calendarPanel.revalidate();
-        calendarPanel.repaint();
-    }
-
-    private void showNearest(SearchResponse resp) {
-        nearestPanel.removeAll();
-        if (resp.nearestBefore() != null || resp.nearestAfter() != null) {
-            nearestPanel.add(new JLabel("В выбранное время рейсов нет. Ближайшие:"));
-            for (FlightSearchResult f : new FlightSearchResult[]{resp.nearestBefore(), resp.nearestAfter()}) {
-                if (f != null) {
-                    JButton b = new JButton("[" + time(f.departureTime()) + "] " + f.flightNumber());
-                    b.addActionListener(e -> openWizard(f));
-                    nearestPanel.add(b);
-                }
+        List<FlightSearchResult> nearest = new ArrayList<>();
+        for (FlightSearchResult f : new FlightSearchResult[]{resp.nearestBefore(), resp.nearestAfter()}) {
+            if (f != null) {
+                nearest.add(f);
             }
         }
-        nearestPanel.revalidate();
-        nearestPanel.repaint();
+        if (!flights.isEmpty()) {
+            results.add(muted("Найдено рейсов: " + flights.size()));
+            results.add(flightCard(flights), "growx");
+        } else if (!nearest.isEmpty()) {
+            results.add(muted("В выбранное время рейсов нет. Ближайшие рейсы:"));
+            results.add(flightCard(nearest), "growx");
+        } else if (flexBox.isSelected()) {
+            results.add(new EmptyState("search", "Рейсов не найдено. Измените город или дату", null, null),
+                    "growx, gaptop 40");
+        } else {
+            results.add(new EmptyState("search", "На эту дату рейсов нет. Попробуйте ±3 дня", "Искать ±3 дня",
+                    () -> {
+                        flexBox.setSelected(true);
+                        search();
+                    }), "growx, gaptop 40");
+        }
+        results.revalidate();
+        results.repaint();
+    }
+
+    private void showMessage(JComponent message) {
+        results.removeAll();
+        results.add(message, "growx, gaptop 40");
+        results.revalidate();
+        results.repaint();
+    }
+
+    // Ошибка загрузки: строка TEXT_MUTED и кнопка «Обновить» (DS §6).
+    private void showError(ApiException ex, Runnable retry) {
+        showMessage(new EmptyState("search", ex.getMessage(), "Обновить", retry));
+    }
+
+    // Полоса цен: минимальная цена по дням, выбранный день выделен.
+    private JPanel priceStrip(List<DayPrice> calendar) {
+        JPanel strip = new JPanel(new MigLayout("insets 0, gap 8", "", "[center]"));
+        strip.setOpaque(false);
+        String current = dateField.getText().trim();
+        for (DayPrice d : calendar) {
+            boolean selected = d.date().equals(current);
+            String price = d.minPrice() == null ? "нет рейсов" : "от " + money(d.minPrice());
+            JButton b = new JButton("<html><center>" + LocalDate.parse(d.date()).format(SHORT_DATE) + "<br>"
+                    + price + "</center></html>");
+            b.putClientProperty(FlatClientProperties.STYLE, selected
+                    ? "background: #E8EFFD; foreground: #2563EB; borderColor: #2563EB; hoverBorderColor: #2563EB;"
+                    + "focusedBorderColor: #2563EB; focusedBackground: #E8EFFD"
+                    : "background: #FFFFFF; foreground: #1F2937; borderColor: #E5E7EB; hoverBorderColor: #D97757;"
+                    + "hoverBackground: #FFFFFF; focusedBackground: #FFFFFF");
+            b.setEnabled(d.minPrice() != null || selected);
+            b.addActionListener(e -> {
+                dateField.setText(d.date());
+                search();
+            });
+            strip.add(b, "w 88!");
+        }
+        strip.add(muted("Минимальная цена, BYN"), "gapleft 4");
+        return strip;
+    }
+
+    // Рейсы одной карточкой, между полосами — разделитель.
+    private Card flightCard(List<FlightSearchResult> flights) {
+        JPanel list = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gap 0", "[grow,fill]"));
+        list.setOpaque(false);
+        for (int i = 0; i < flights.size(); i++) {
+            FlightStrip strip = strip(flights.get(i));
+            if (i > 0) {
+                strip.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER));
+            }
+            list.add(strip);
+        }
+        Card card = new Card();
+        int pad = UiScale.px(Theme.PAD_CARD);
+        card.setBorder(BorderFactory.createEmptyBorder(UiScale.px(4), pad, UiScale.px(4), pad));
+        card.setContent(list);
+        return card;
+    }
+
+    private FlightStrip strip(FlightSearchResult f) {
+        LocalDateTime dep = Times.parse(f.departureTime());
+        LocalDateTime arr = Times.parse(f.arrivalTime());
+        long days = ChronoUnit.DAYS.between(dep.toLocalDate(), arr.toLocalDate());
+        boolean scheduled = "SCHEDULED".equals(f.status());
+        String date = dep.format(SHORT_DATE) + ", в пути " + duration(f.durationMinutes());
+        FlightStrip strip = new FlightStrip(dep.format(CLOCK), arr.format(CLOCK) + (days > 0 ? " +" + days : ""),
+                f.from(), f.to(), f.flightNumber(), date,
+                scheduled ? null : Labels.flightStatus(f.status()), Labels.flightStatusCode(f.status()));
+        strip.setTrailing(offer(f));
+        return strip;
+    }
+
+    // Справа: цена от, свободные места по классам и «Выбрать».
+    private JPanel offer(FlightSearchResult f) {
+        Double price = null;
+        if (f.freeEconomy() > 0 && f.minPriceEconomy() != null) {
+            price = f.minPriceEconomy();
+        }
+        if (f.freeBusiness() > 0 && f.minPriceBusiness() != null && (price == null || f.minPriceBusiness() < price)) {
+            price = f.minPriceBusiness();
+        }
+        List<String> free = new ArrayList<>();
+        if (f.minPriceEconomy() != null) {
+            free.add("эконом " + f.freeEconomy());
+        }
+        if (f.minPriceBusiness() != null) {
+            free.add("бизнес " + f.freeBusiness());
+        }
+        JLabel priceLabel = new JLabel(price == null ? "Мест нет" : "от " + money(price) + " BYN");
+        priceLabel.setFont(Theme.semibold(15));
+        JButton choose = Buttons.secondary("Выбрать");
+        choose.setEnabled(price != null);
+        choose.addActionListener(e -> openWizard(f));
+
+        JPanel p = new JPanel(new MigLayout("insets 0, gap 16 0", "[right][]", "[][]"));
+        p.setOpaque(false);
+        p.add(priceLabel, "cell 0 0");
+        p.add(muted("Свободно: " + String.join(", ", free)), "cell 0 1");
+        p.add(choose, "cell 1 0, spany 2, aligny center");
+        return p;
     }
 
     private void openWizard(FlightSearchResult flight) {
-        if (flight == null) {
-            return;
-        }
         if (BookingWizardDialog.open(SwingUtilities.getWindowAncestor(this), flight, user)) {
             search();
         }
     }
 
-    private static String time(String iso) {
-        return Times.parse(iso).format(SHORT_DATE_TIME);
+    private static JLabel muted(String text) {
+        JLabel l = new JLabel(text);
+        l.setFont(Theme.smallFont());
+        l.setForeground(Theme.TEXT_MUTED);
+        return l;
     }
 
+    // 85 -> «1 ч 25 мин»
     private static String duration(int minutes) {
-        return minutes / 60 + "ч" + String.format("%02d", minutes % 60) + "м";
+        int h = minutes / 60;
+        int m = minutes % 60;
+        return h == 0 ? m + " мин" : m == 0 ? h + " ч" : h + " ч " + m + " мин";
     }
 
-    private static String seats(int free, Double price) {
-        return free + " / " + (price == null ? "—" : String.format("%.0f", price));
+    private static String money(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.format("%.2f", v);
     }
 }

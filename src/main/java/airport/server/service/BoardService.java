@@ -93,7 +93,7 @@ public class BoardService {
         });
     }
 
-    // Чистая функция: {statusCode, statusLabel} по таблице §6.9.
+    // Чистая функция: {statusCode, statusLabel} по таблице §6.9; коды — по семантике DS §2 (R16).
     public static String[] statusLabel(Flight f, boolean departure, LocalDateTime now) {
         String status = f.getStatus();
         boolean delayed = "DELAYED".equals(status);
@@ -110,7 +110,7 @@ public class BoardService {
                 return new String[]{"DONE", "Совершил посадку"};
             }
             if (since.compareTo(Config.BELT_DURATION) < 0 && f.getBaggageBelt() != null) {
-                return new String[]{"DONE", "Выдача багажа: лента " + f.getBaggageBelt()};
+                return new String[]{"INFO", "Выдача багажа: лента " + f.getBaggageBelt()};
             }
             return new String[]{"DONE", "Прибыл"};
         }
@@ -121,14 +121,14 @@ public class BoardService {
             boolean ending = !now.isBefore(effDep.minus(Config.BOARDING_ENDING));
             String gate = f.getGate() == null ? "" : ", выход " + f.getGate();
             return ending ? new String[]{"WARN", "Посадка заканчивается" + gate}
-                    : new String[]{"OK", "Посадка" + gate};
+                    : new String[]{"INFO", "Посадка" + gate};
         }
         if (departure) {
             if (!now.isBefore(effDep.minus(Config.COUNTER_CLOSE))) {
-                return new String[]{"OK", "Регистрация закрыта"};
+                return new String[]{"DONE", "Регистрация закрыта"};
             }
             if (!now.isBefore(effDep.minus(Config.COUNTER_OPEN))) {
-                return delayed ? new String[]{"WARN", "Регистрация открыта · задержан до " + delayedUntil}
+                return delayed ? new String[]{"WARN", "Регистрация открыта, задержан до " + delayedUntil}
                         : new String[]{"OK", "Регистрация открыта"};
             }
         }

@@ -27,6 +27,25 @@ public final class Labels {
         return BOOKING.getOrDefault(code, code);
     }
 
+    // Семантика плашки (DS §2): OK / WARN / BAD / INFO / DONE.
+    public static String flightStatusCode(String code) {
+        return switch (code == null ? "" : code) {
+            case "SCHEDULED" -> "OK";
+            case "DELAYED" -> "WARN";
+            case "BOARDING" -> "INFO";
+            case "CANCELLED" -> "BAD";
+            default -> "DONE";
+        };
+    }
+
+    public static String bookingStatusCode(String code) {
+        return switch (code == null ? "" : code) {
+            case "CONFIRMED", "CHECKED_IN", "BOARDED" -> "OK";
+            case "NO_SHOW", "CANCELLED" -> "BAD";
+            default -> "DONE";
+        };
+    }
+
     public static String fare(String code) {
         return FARE.getOrDefault(code, code);
     }

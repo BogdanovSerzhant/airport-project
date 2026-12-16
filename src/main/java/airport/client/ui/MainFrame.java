@@ -60,7 +60,8 @@ public class MainFrame extends JFrame {
         switch (role) {
             case "PASSENGER" -> {
                 addNavItem(Sidebar.PASSENGER, "search", "Поиск рейсов", "search", new SearchPanel(user));
-                addNavItem(Sidebar.PASSENGER, "ticket", "Мои поездки", "trips", new MyTripsPanel());
+                addNavItem(Sidebar.PASSENGER, "ticket", "Мои поездки", "trips",
+                        new MyTripsPanel(() -> showCard("search")));
                 addNavItem(Sidebar.PASSENGER, "board", "Табло", "board", new BoardPanel());
             }
             case "GUEST" -> {
@@ -92,7 +93,8 @@ public class MainFrame extends JFrame {
         if (card.equals(currentCard)) {
             return;
         }
-        if (currentCard != null && contentPanel.isShowing()) {
+        if (currentCard != null && contentPanel.isShowing() && Motion.enabled()
+                && contentPanel.getWidth() > 0 && contentPanel.getHeight() > 0) {
             fade.start(contentPanel, contentLayer);
         }
         currentCard = card;

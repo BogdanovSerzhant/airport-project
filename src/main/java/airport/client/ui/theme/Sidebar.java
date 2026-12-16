@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 // Боковая навигация (DS §3): название, группы пунктов по ролям, блок пользователя внизу.
-// Активный пункт подсвечен ACCENT_SOFT с полоской ACCENT; подсветка плавно переезжает между пунктами.
+// Активный пункт подсвечен ACCENT_SOFT с полоской WARM; подсветка плавно переезжает между пунктами.
 public class Sidebar extends JPanel {
     public static final String PASSENGER = "Пассажиру";
     public static final String AIRPORT = "Аэропорт";
@@ -180,7 +180,7 @@ public class Sidebar extends JPanel {
             g2.fillRoundRect(r.x, r.y, r.width, r.height, arc, arc);
             int bar = UiScale.px(3);
             int inset = UiScale.px(8);
-            g2.setColor(Theme.ACCENT);
+            g2.setColor(Theme.WARM);
             g2.fillRoundRect(r.x, r.y + inset, bar, r.height - 2 * inset, bar, bar);
             g2.dispose();
         }
@@ -199,9 +199,12 @@ public class Sidebar extends JPanel {
             setBorder(BorderFactory.createEmptyBorder(0, UiScale.px(12), 0, UiScale.px(8)));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             addMouseListener(new MouseAdapter() {
+                // Переход по отпусканию кнопки внутри пункта: щелчок со сдвигом указателя тоже срабатывает.
                 @Override
-                public void mouseClicked(MouseEvent e) {
-                    select(id);
+                public void mouseReleased(MouseEvent e) {
+                    if (SwingUtilities.isLeftMouseButton(e) && contains(e.getPoint())) {
+                        select(id);
+                    }
                 }
 
                 @Override
