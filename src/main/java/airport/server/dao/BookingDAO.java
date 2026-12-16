@@ -16,6 +16,78 @@ import java.util.Map;
 // Доступ к таблице bookings. Соединением управляет вызывающий код.
 public class BookingDAO {
 
+    public int countByFlight(Connection c, int flightId) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("SELECT COUNT(*) FROM bookings WHERE flight_id = ?")) {
+            st.setInt(1, flightId);
+            try (ResultSet rs = st.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    public int countActive(Connection c, int flightId) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement(
+                "SELECT COUNT(*) FROM bookings WHERE flight_id = ? AND status <> 'CANCELLED'")) {
+            st.setInt(1, flightId);
+            try (ResultSet rs = st.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    public int countActiveByFare(Connection c, int flightId, String fareCode) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement(
+                "SELECT COUNT(*) FROM bookings WHERE flight_id = ? AND fare_code = ? AND status <> 'CANCELLED'")) {
+            st.setInt(1, flightId);
+            st.setString(2, fareCode);
+            try (ResultSet rs = st.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    // Место → класс тарифа брони. Активные брони с выбранным местом.
+    public Map<String, String> bookedSeatCabins(Connection c, int flightId) throws SQLException {
+        String sql = "SELECT b.seat_number, ft.cabin_class FROM bookings b "
+                + "JOIN fare_types ft ON ft.code = b.fare_code "
+                + "WHERE b.flight_id = ? AND b.status <> 'CANCELLED' AND b.seat_number IS NOT NULL";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            st.setInt(1, flightId);
+            try (ResultSet rs = st.executeQuery()) {
+                Map<String, String> map = new HashMap<>();
+                while (rs.next()) {
+                    map.put(rs.getString(1), rs.getString(2));
+                }
+                return map;
+            }
+        }
+    }
+
+    // Полный возврат активных броней рейса. Возвращает {число, сумма}.
+    public double[] cancelByFlight(Connection c, int flightId) throws SQLException {
+        String where = " WHERE flight_id = ? AND status IN ('CONFIRMED','CHECKED_IN','BOARDED')";
+        double[] result = new double[2];
+        try (PreparedStatement st = c.prepareStatement(
+                "SELECT COUNT(*), COALESCE(SUM(fare_price + seat_fee), 0) FROM bookings" + where)) {
+            st.setInt(1, flightId);
+            try (ResultSet rs = st.executeQuery()) {
+                rs.next();
+                result[0] = rs.getInt(1);
+                result[1] = rs.getDouble(2);
+            }
+        }
+        try (PreparedStatement st = c.prepareStatement(
+                "UPDATE bookings SET status = 'CANCELLED', refund = fare_price + seat_fee, "
+                        + "cancelled_by_flight = 1" + where)) {
+            st.setInt(1, flightId);
+            st.executeUpdate();
+        }
+        return result;
+    }
+
     public int countByPassenger(Connection c, int passengerId) throws SQLException {
         try (PreparedStatement st = c.prepareStatement("SELECT COUNT(*) FROM bookings WHERE passenger_id = ?")) {
             st.setInt(1, passengerId);

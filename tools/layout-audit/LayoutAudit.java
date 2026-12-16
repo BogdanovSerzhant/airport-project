@@ -283,6 +283,15 @@ public class LayoutAudit {
         if (selectGateFlight(f, "SCHEDULED")) {
             auditMain(role + "-gate-scheduled", f);
         }
+        if ("admin".equals(role)) {
+            showCard(f, "flights");
+            pause();
+            auditMain(role + "-flights", f);
+            click(f, "Создать");
+            Window form = nextDialog();
+            auditDialog(role + "-flight-form", form);
+            dispose(form);
+        }
         close(f);
     }
 

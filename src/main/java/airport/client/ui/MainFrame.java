@@ -123,6 +123,9 @@ public class MainFrame extends JFrame {
                     addNavItem(Sidebar.AIRPORT, "bag", "Сдача багажа", "bagdrop", new BaggageDropPanel());
                     addNavItem(Sidebar.AIRPORT, "gate", "Гейт", "gate", new GatePanel());
                 }
+                if ("ADMIN".equals(role)) {
+                    addNavItem(Sidebar.MANAGEMENT, "plane", "Рейсы", "flights", new FlightsAdminPanel());
+                }
             }
         }
     }

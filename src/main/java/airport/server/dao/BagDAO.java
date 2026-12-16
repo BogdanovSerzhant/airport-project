@@ -13,6 +13,15 @@ import java.util.List;
 // Доступ к таблице baggage. Соединением управляет вызывающий код.
 public class BagDAO {
 
+    public void offloadByFlight(Connection c, int flightId) throws SQLException {
+        String sql = "UPDATE baggage SET status = 'OFFLOAD' WHERE booking_id IN "
+                + "(SELECT id FROM bookings WHERE flight_id = ?)";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            st.setInt(1, flightId);
+            st.executeUpdate();
+        }
+    }
+
     // Вставляет место и присваивает бирку BAG-000123 по его id.
     public int insert(Connection c, Bag bag) throws SQLException {
         String sql = "INSERT INTO baggage (booking_id, weight_kg, fee, status, accepted_at, agent_id) "

@@ -154,28 +154,44 @@ public final class SeedData {
                 now.plusMinutes(50), 180, aircraftIds.get("E195"));
         boarding.setStatus("BOARDING");
         int boardingId = ops.create(c, boarding, prices(240, rnd), null);
-        FlightEventService.log(c, boardingId, "BOARDING_STARTED", "Началась посадка, выход " + boarding.getGate(), null);
+        String gate = boarding.getGate() == null ? "не назначен" : boarding.getGate();
+        FlightEventService.log(c, boardingId, "BOARDING_STARTED", "Началась посадка, выход " + gate, null);
 
-        // Рейс с задержкой и сменой гейта — чтобы хронология и бегущая строка не были пустыми.
+        // Задержка через ту же операцию, что и у диспетчера: +2 ч 30 мин, причина WEATHER,
+        // гейт заранее занят другим рейсом, чтобы сработала автозамена.
         LocalDateTime dep = now.plusHours(20);
         Flight delayed = newFlight("B2 765", Config.HOME_CITY, HOME_AIRPORT, "Дубай", "DXB",
                 dep, 330, aircraftIds.get("B738"));
-        delayed.setStatus("DELAYED");
-        delayed.setEstimatedDeparture(Times.format(dep.plusMinutes(30)));
-        delayed.setDelayReason("метеоусловия");
         int delayedId = ops.create(c, delayed, prices(320, rnd), null);
-        FlightEventService.log(c, delayedId, "DELAYED",
-                "Задержан до " + dep.plusMinutes(30).toLocalTime() + " (метеоусловия)", null);
+        LocalDateTime newDep = dep.plusHours(2).plusMinutes(30);
+        takeBusyGate(c, flights, delayedId, newDep);
+        ops.delay(c, delayedId, Times.format(newDep), "WEATHER", null);
+    }
+
+    // Ставит рейсу гейт, который на новое время уже занят другим вылетом. Событие не пишется:
+    // его запишет delay(), когда увидит конфликт.
+    private static void takeBusyGate(Connection c, FlightDAO flights, int flightId, LocalDateTime newDep)
+            throws SQLException {
+        Flight mine = flights.findById(c, flightId);
+        String saved = mine.getEstimatedDeparture();
+        mine.setEstimatedDeparture(Times.format(newDep));
         ResourceService resources = new ResourceService();
-        int oldGate = Integer.parseInt(delayed.getGate());
-        for (int step = 1; step < Config.GATES; step++) {
-            String candidate = String.valueOf((oldGate - 1 + step) % Config.GATES + 1);
-            if (resources.findGateConflict(c, candidate, ResourceService.gateInterval(delayed), delayedId) == null) {
-                delayed.setGate(candidate);
-                flights.update(c, delayed);
-                FlightEventService.log(c, delayedId, "GATE_CHANGED", "Гейт изменён: " + oldGate + " → " + candidate, null);
+        String clash = null;
+        for (Flight other : flights.findByDateRange(c, newDep.toLocalDate().minusDays(1),
+                newDep.toLocalDate().plusDays(1))) {
+            if (other.getId() == flightId || other.getGate() == null
+                    || !Config.HOME_CITY.equals(other.getDepartureCity()) || "CANCELLED".equals(other.getStatus())) {
+                continue;
+            }
+            if (resources.findGateConflict(c, other.getGate(), ResourceService.gateInterval(mine), flightId) != null) {
+                clash = other.getGate();
                 break;
             }
+        }
+        mine.setEstimatedDeparture(saved);
+        if (clash != null) {
+            mine.setGate(clash);
+            flights.update(c, mine);
         }
     }
 

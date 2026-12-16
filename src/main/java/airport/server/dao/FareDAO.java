@@ -64,6 +64,15 @@ public class FareDAO {
         }
     }
 
+    public void deleteFlightFare(Connection c, int flightId, String fareCode) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement(
+                "DELETE FROM flight_fares WHERE flight_id = ? AND fare_code = ?")) {
+            st.setInt(1, flightId);
+            st.setString(2, fareCode);
+            st.executeUpdate();
+        }
+    }
+
     public void upsertFlightFare(Connection c, int flightId, String fareCode, double price) throws SQLException {
         String sql = "INSERT INTO flight_fares (flight_id, fare_code, price) VALUES (?, ?, ?) "
                 + "ON CONFLICT (flight_id, fare_code) DO UPDATE SET price = excluded.price";

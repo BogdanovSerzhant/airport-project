@@ -52,6 +52,37 @@ public class FlightDAO {
         }
     }
 
+    // 0 строк — статус уже сменился, переход недопустим.
+    public int markDelayed(Connection c, int id, String estimatedDeparture, String reason) throws SQLException {
+        String sql = "UPDATE flights SET status = 'DELAYED', estimated_departure = ?, delay_reason = ? "
+                + "WHERE id = ? AND status IN ('SCHEDULED','DELAYED')";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            st.setString(1, estimatedDeparture);
+            st.setString(2, reason);
+            st.setInt(3, id);
+            return st.executeUpdate();
+        }
+    }
+
+    public int markCancelled(Connection c, int id) throws SQLException {
+        String sql = "UPDATE flights SET status = 'CANCELLED', gate = NULL, desk_from = NULL, "
+                + "desk_to = NULL, baggage_belt = NULL WHERE id = ? AND status IN ('SCHEDULED','DELAYED','BOARDING')";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            st.setInt(1, id);
+            return st.executeUpdate();
+        }
+    }
+
+    public int markArrived(Connection c, int id, String actualArrival) throws SQLException {
+        String sql = "UPDATE flights SET status = 'ARRIVED', actual_arrival = ? "
+                + "WHERE id = ? AND status IN ('SCHEDULED','DELAYED','DEPARTED')";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            st.setString(1, actualArrival);
+            st.setInt(2, id);
+            return st.executeUpdate();
+        }
+    }
+
     public void delete(Connection c, int id) throws SQLException {
         try (PreparedStatement st = c.prepareStatement("DELETE FROM flights WHERE id = ?")) {
             st.setInt(1, id);

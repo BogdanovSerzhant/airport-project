@@ -1,11 +1,16 @@
 package airport.server.http;
 
+import airport.common.Times;
 import airport.common.dto.AddBagRequest;
+import airport.common.dto.ArriveRequest;
 import airport.common.dto.CheckInRequest;
 import airport.common.dto.CreateBookingRequest;
+import airport.common.dto.DelayRequest;
+import airport.common.dto.FlightForm;
 import airport.common.dto.LoginRequest;
 import airport.common.dto.PassengerRequest;
 import airport.common.dto.RegisterRequest;
+import airport.common.dto.ResourcesRequest;
 import airport.common.dto.ScanRequest;
 import airport.common.dto.SeatChangeRequest;
 import airport.server.service.AuthService;
@@ -14,6 +19,7 @@ import airport.server.service.BoardService;
 import airport.server.service.BoardingService;
 import airport.server.service.BookingService;
 import airport.server.service.CheckInService;
+import airport.server.service.FlightOpsService;
 import airport.server.service.PassengerService;
 import airport.server.service.SearchService;
 import airport.server.service.SeatMapService;
@@ -164,7 +170,42 @@ public final class Routes {
             r.requireRole("AGENT", "ADMIN");
             return passengers.update((int) r.pathId(1), r.body(PassengerRequest.class));
         });
+
+        FlightOpsService flights = new FlightOpsService();
+        router.add("GET", "/api/admin/aircraft-types", r -> flights.aircraftTypes(r.requireRole("ADMIN")));
+        router.add("GET", "/api/admin/flights", r -> flights.list(r.requireRole("ADMIN"), parseDay(r.query("date"))));
+        router.add("POST", "/api/admin/flights", r -> flights.create(r.requireRole("ADMIN"), r.body(FlightForm.class)));
+        router.add("PUT", "/api/admin/flights/{id}", r -> flights.update(
+                r.requireRole("ADMIN"), (int) r.pathId(1), r.body(FlightForm.class)));
+        router.add("DELETE", "/api/admin/flights/{id}", r -> {
+            flights.delete(r.requireRole("ADMIN"), (int) r.pathId(1));
+            return Map.of();
+        });
+        router.add("POST", "/api/admin/flights/{id}/delay", r -> flights.delay(
+                r.requireRole("ADMIN"), (int) r.pathId(1), r.body(DelayRequest.class)));
+        router.add("PUT", "/api/admin/flights/{id}/resources", r -> flights.setResources(
+                r.requireRole("ADMIN"), (int) r.pathId(1), r.body(ResourcesRequest.class)));
+        router.add("POST", "/api/admin/flights/{id}/cancel", r -> flights.cancel(
+                r.requireRole("ADMIN"), (int) r.pathId(1)));
+        router.add("POST", "/api/admin/flights/{id}/arrive", r -> {
+            Session s = r.requireRole("ADMIN");
+            ArriveRequest body = r.body(ArriveRequest.class);
+            LocalDateTime time = body.actualArrival() == null || body.actualArrival().isBlank()
+                    ? LocalDateTime.now() : Times.parse(body.actualArrival());
+            return flights.arrive((int) r.pathId(1), time, true, s.userId());
+        });
         return router;
+    }
+
+    private static LocalDate parseDay(String text) {
+        if (text == null || text.isBlank()) {
+            return LocalDate.now();
+        }
+        try {
+            return LocalDate.parse(text.trim());
+        } catch (DateTimeParseException e) {
+            throw new ApiException(400, "Неверная дата");
+        }
     }
 
     private static double parseWeight(String text) {
