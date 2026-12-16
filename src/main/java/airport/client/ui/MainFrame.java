@@ -39,7 +39,7 @@ public class MainFrame extends JFrame {
         title.setFont(new Font("Arial", Font.BOLD, 19));
         sidebar.add(title);
 
-        buildMenu(user == null ? "GUEST" : user.role());
+        buildMenu(user == null ? "GUEST" : user.role(), user);
 
         JPanel header = new JPanel(new BorderLayout());
         header.setBackground(Color.WHITE);
@@ -64,10 +64,29 @@ public class MainFrame extends JFrame {
         add(contentPanel, BorderLayout.CENTER);
     }
 
-    // Меню по роли (PRD §9). Пока у всех ролей (включая гостя) готово только «Табло»;
-    // остальные пункты добавляют следующие задачи через addMenuButton, ветвясь по role.
-    private void buildMenu(String role) {
-        addMenuButton("Табло", "board", new BoardPanel());
+    // Меню по роли (PRD §9). Остальные пункты добавляют следующие задачи через addMenuButton, ветвясь по role.
+    // Пассажир и гость открываются на поиске рейсов.
+    private void buildMenu(String role, LoginResponse user) {
+        switch (role) {
+            case "PASSENGER" -> {
+                addMenuButton("Поиск рейсов", "search", new SearchPanel(user));
+                addMenuButton("Мои поездки", "trips", new MyTripsPanel());
+                addMenuButton("Табло", "board", new BoardPanel());
+            }
+            case "GUEST" -> {
+                addMenuButton("Табло", "board", new BoardPanel());
+                addMenuButton("Поиск рейсов", "search", new SearchPanel(null));
+                showCard("search");
+            }
+            default -> {
+                addMenuButton("Табло", "board", new BoardPanel());
+                addMenuButton("Поиск рейсов", "search", new SearchPanel(user));
+            }
+        }
+    }
+
+    public void showCard(String card) {
+        cardLayout.show(contentPanel, card);
     }
 
     public void addMenuButton(String text, String card, JPanel panel) {

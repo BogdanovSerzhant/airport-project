@@ -3,8 +3,6 @@ package airport.client.ui;
 import airport.client.ClientMain;
 import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
-import airport.common.dto.LoginRequest;
-import airport.common.dto.LoginResponse;
 import airport.common.dto.RegisterRequest;
 import airport.common.dto.RegisterResponse;
 
@@ -24,9 +22,7 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 
 public class LoginFrame extends JFrame {
-    private final JTextField usernameField = new JTextField(18);
-    private final JPasswordField passwordField = new JPasswordField(18);
-    private final JButton loginButton = new JButton("Войти");
+    private final LoginForm form = new LoginForm(ClientMain::openMain);
 
     public LoginFrame(String message) {
         setTitle("Система управления аэропортом");
@@ -55,26 +51,14 @@ public class LoginFrame extends JFrame {
             panel.add(note, gbc);
         }
 
-        gbc.gridwidth = 1;
         gbc.gridy++;
-        panel.add(new JLabel("Логин:"), gbc);
-        gbc.gridx = 1;
-        panel.add(usernameField, gbc);
-        gbc.gridx = 0;
-        gbc.gridy++;
-        panel.add(new JLabel("Пароль:"), gbc);
-        gbc.gridx = 1;
-        panel.add(passwordField, gbc);
+        panel.add(form, gbc);
 
         JButton registerButton = new JButton("Регистрация");
         JButton guestButton = new JButton("Продолжить без входа");
         JButton boardButton = new JButton("Табло на весь экран");
         boardButton.setEnabled(false); // включится в Task 18
 
-        gbc.gridx = 0;
-        gbc.gridwidth = 2;
-        gbc.gridy++;
-        panel.add(loginButton, gbc);
         gbc.gridy++;
         panel.add(registerButton, gbc);
         gbc.gridy++;
@@ -82,27 +66,11 @@ public class LoginFrame extends JFrame {
         gbc.gridy++;
         panel.add(boardButton, gbc);
 
-        loginButton.addActionListener(e -> login());
-        passwordField.addActionListener(e -> login());
         registerButton.addActionListener(e -> new RegisterDialog(this).setVisible(true));
         guestButton.addActionListener(e -> ClientMain.openMain(null));
 
         add(panel);
-        getRootPane().setDefaultButton(loginButton);
-    }
-
-    private void login() {
-        String username = usernameField.getText().trim();
-        String password = new String(passwordField.getPassword());
-        if (username.isEmpty() || password.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Введите логин и пароль", "Вход", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        loginButton.setEnabled(false);
-        UiAsync.run(this,
-                () -> ApiClient.get().post("/api/auth/login", new LoginRequest(username, password), LoginResponse.class),
-                ClientMain::openMain,
-                () -> loginButton.setEnabled(true));
+        getRootPane().setDefaultButton(form.getLoginButton());
     }
 
     // Форма регистрации пассажира (спецификация 6.16).
