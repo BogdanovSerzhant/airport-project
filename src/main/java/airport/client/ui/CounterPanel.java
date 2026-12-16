@@ -204,9 +204,9 @@ abstract class CounterPanel extends JPanel {
         body.setOpaque(false);
         body.add(strip);
         body.add(name, "gaptop 8");
-        body.add(muted("Паспорт " + b.passport() + " · код брони " + b.pnr() + " · место "
+        body.add(muted("Паспорт " + b.passport() + ", код брони " + b.pnr() + ", место "
                 + (b.seatNumber() == null ? "не выбрано" : b.seatNumber())));
-        body.add(muted("Тариф: " + Labels.fare(b.fareCode()) + (allowance.isEmpty() ? "" : " · " + allowance)));
+        body.add(muted("Тариф " + Labels.fare(b.fareCode()) + (allowance.isEmpty() ? "" : ", " + allowance)));
         Card card = new Card();
         card.setContent(body);
         return card;
