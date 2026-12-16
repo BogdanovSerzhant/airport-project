@@ -4,6 +4,8 @@ import airport.common.dto.LoginRequest;
 import airport.common.dto.RegisterRequest;
 import airport.server.service.AuthService;
 import airport.server.service.BoardService;
+import airport.server.service.SearchService;
+import airport.server.service.SeatMapService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -46,6 +48,50 @@ public final class Routes {
             return board.board(type, date);
         });
         router.add("GET", "/api/board/live", r -> board.live(LocalDateTime.now()));
+
+        SearchService search = new SearchService();
+        SeatMapService seatMap = new SeatMapService();
+        router.add("GET", "/api/cities", r -> search.cities());
+        router.add("GET", "/api/flights/search", r -> {
+            String from = r.query("from");
+            String dateText = r.query("date");
+            if (from == null || from.isBlank()) {
+                throw new ApiException(400, "Укажите город вылета");
+            }
+            if (dateText == null || dateText.isBlank()) {
+                throw new ApiException(400, "Укажите дату вылета");
+            }
+            LocalDate date;
+            try {
+                date = LocalDate.parse(dateText);
+            } catch (DateTimeParseException e) {
+                throw new ApiException(400, "Дата должна быть в формате гггг-мм-дд");
+            }
+            String flexText = r.query("flex");
+            int flex;
+            if (flexText == null || flexText.isBlank() || flexText.equals("0")) {
+                flex = 0;
+            } else if (flexText.equals("3")) {
+                flex = 3;
+            } else {
+                throw new ApiException(400, "Параметр flex может быть 0 или 3");
+            }
+            String cabin = r.query("class");
+            if (cabin != null && cabin.isBlank()) {
+                cabin = null;
+            }
+            if (cabin != null && !cabin.equals("ECONOMY") && !cabin.equals("BUSINESS")) {
+                throw new ApiException(400, "Класс: ECONOMY или BUSINESS");
+            }
+            String to = r.query("to");
+            String timeFrom = r.query("timeFrom");
+            String timeTo = r.query("timeTo");
+            return search.search(from, to == null || to.isBlank() ? null : to, date, flex, cabin,
+                    timeFrom == null || timeFrom.isBlank() ? null : timeFrom,
+                    timeTo == null || timeTo.isBlank() ? null : timeTo);
+        });
+        router.add("GET", "/api/flights/{id}", r -> search.details((int) r.pathId(1)));
+        router.add("GET", "/api/flights/{id}/seats", r -> seatMap.getSeatMap((int) r.pathId(1)));
         return router;
     }
 }

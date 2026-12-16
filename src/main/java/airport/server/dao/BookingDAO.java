@@ -4,7 +4,9 @@ import airport.common.model.Booking;
 
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 // Доступ к таблице bookings. Соединением управляет вызывающий код.
 // insert/findById/findByPnr/updateStatus добавляются в Task 11.
@@ -32,6 +34,22 @@ public class BookingDAO {
                     seats.add(rs.getString("seat_number"));
                 }
                 return seats;
+            }
+        }
+    }
+
+    // Число активных броней по классам (в том числе без места): ключи ECONOMY / BUSINESS.
+    public Map<String, Integer> countActiveByClass(Connection c, int flightId) throws SQLException {
+        String sql = "SELECT ft.cabin_class, COUNT(*) FROM bookings b JOIN fare_types ft ON ft.code = b.fare_code "
+                + "WHERE b.flight_id = ? AND b.status <> 'CANCELLED' GROUP BY ft.cabin_class";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            st.setInt(1, flightId);
+            try (ResultSet rs = st.executeQuery()) {
+                Map<String, Integer> counts = new HashMap<>();
+                while (rs.next()) {
+                    counts.put(rs.getString(1), rs.getInt(2));
+                }
+                return counts;
             }
         }
     }
