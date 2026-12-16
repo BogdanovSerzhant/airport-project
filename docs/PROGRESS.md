@@ -72,7 +72,7 @@
 | 15 | Гейт: сканирование, закрытие посадки, ведомость; демо-пассажиры для гейта | 08b974c, ee4da1a |
 | 15.5 | Всё помещается на экран (`VerticalScroll`, `WrapLayout`, `Dialogs.fitToScreen`), устранение следов отрисовки | 9731bb6, 86ba81d |
 | 15.6 | Выбор даты и времени (`DateField`, `TimeField`, `DateTimeField`) в поиске и на табло | 4d9e4da |
-| 15.7 | Русские отображаемые имена (`users.display_name`, `LoginResponse.displayName`), реалистичные ФИО 120 тестовых пассажиров (`RussianNames`), роль `AGENT` в интерфейсе — «Сотрудник аэропорта» | feat: Russian display names and realistic demo passengers |
+| 15.7 | Русские отображаемые имена (`users.display_name`, `LoginResponse.displayName`), реалистичные ФИО 120 тестовых пассажиров (`RussianNames`), роль `AGENT` в интерфейсе — «Сотрудник аэропорта» | 67e25c8 |
 
 Полный путь пассажира работает: поиск → бронь → регистрация → багаж → посадка (контрольные точки A, B, C плана пройдены).
 
