@@ -1,0 +1,7 @@
+target/
+database/*.db*
+*.docx
+~$*
+.DS_Store
+.idea/
+*.iml
