@@ -158,7 +158,22 @@ public class BookingService {
         if (user.passengerId() == null) {
             return Collections.emptyList();
         }
-        return DatabaseConnection.read(c -> bookingDAO.myViews(c, user.passengerId()));
+        return DatabaseConnection.read(c -> bookingDAO.myViews(c, user.passengerId())).stream()
+                .map(BookingService::withOnlineHint).toList();
+    }
+
+    // Подсказка онлайн-регистрации (результат checkWindow); null — окно открыто или регистрация неприменима.
+    private static BookingView withOnlineHint(BookingView v) {
+        String hint = null;
+        if (v.checkInAvailable()) {
+            boolean flightOk = "SCHEDULED".equals(v.flightStatus()) || "DELAYED".equals(v.flightStatus());
+            hint = flightOk ? CheckInService.checkWindow("ONLINE", Times.parse(v.departureTime()),
+                    LocalDateTime.now()) : "Регистрация на этот рейс недоступна";
+        }
+        return new BookingView(v.id(), v.pnr(), v.passengerId(), v.passengerName(), v.passport(), v.flightId(),
+                v.flightNumber(), v.from(), v.to(), v.departureTime(), v.arrivalTime(), v.flightStatus(),
+                v.fareCode(), v.fareName(), v.cabinClass(), v.seatNumber(), v.farePrice(), v.seatFee(), v.total(),
+                v.status(), v.refund(), hint, v.checkInAvailable(), v.checkInNote());
     }
 
     private int resolvePassenger(Session user, CreateBookingRequest req) {
@@ -177,7 +192,7 @@ public class BookingService {
         throw new ApiException(403, "Недостаточно прав");
     }
 
-    private Booking loadOwned(Connection c, Session user, int id) throws SQLException {
+    Booking loadOwned(Connection c, Session user, int id) throws SQLException {
         Booking b = bookingDAO.findById(c, id);
         if (b == null) {
             throw new ApiException(404, "Бронь не найдена");
@@ -200,8 +215,13 @@ public class BookingService {
     }
 
     static String generatePnr() {
-        StringBuilder sb = new StringBuilder(6);
-        for (int i = 0; i < 6; i++) {
+        return generatePnr(6);
+    }
+
+    // Случайный код из алфавита PNR (бронь — 6 символов, посадочный талон — 8).
+    static String generatePnr(int length) {
+        StringBuilder sb = new StringBuilder(length);
+        for (int i = 0; i < length; i++) {
             sb.append(PNR_ALPHABET.charAt(RANDOM.nextInt(PNR_ALPHABET.length())));
         }
         return sb.toString();

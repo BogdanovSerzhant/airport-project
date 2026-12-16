@@ -11,9 +11,12 @@ import airport.client.ui.theme.ListPanel;
 import airport.client.ui.theme.PageHeader;
 import airport.client.ui.theme.Theme;
 import airport.client.ui.theme.UiScale;
+import airport.common.Fees;
 import airport.common.Times;
+import airport.common.dto.BoardingPassDto;
 import airport.common.dto.BookingView;
 import airport.common.dto.CancelResult;
+import airport.common.dto.CheckInRequest;
 import airport.common.dto.FareView;
 import airport.common.dto.FlightDetails;
 import airport.common.dto.SeatChangeRequest;
@@ -109,16 +112,29 @@ public class MyTripsPanel extends JPanel {
         FlightStrip strip = new FlightStrip(dep.format(CLOCK), arr.format(CLOCK), b.from(), b.to(),
                 b.flightNumber(), dep.format(DATE), Labels.bookingStatus(b.status()),
                 Labels.bookingStatusCode(b.status()));
-        // Task 13: сюда добавляются кнопки онлайн-регистрации и посадочного талона.
+        JPanel actions = new JPanel(new MigLayout("insets 0, gap 8", "", "[center]"));
+        actions.setOpaque(false);
+        boolean canCheckIn = "CONFIRMED".equals(b.status()) && b.checkInAvailable();
+        if (canCheckIn) {
+            JButton checkIn = Buttons.primary("Зарегистрироваться");
+            checkIn.setEnabled(b.onlineCheckInHint() == null);
+            checkIn.addActionListener(e -> checkIn(b, checkIn));
+            actions.add(checkIn);
+        }
+        if ("CHECKED_IN".equals(b.status()) || "BOARDED".equals(b.status())) {
+            JButton pass = Buttons.secondary("Посадочный талон");
+            pass.addActionListener(e -> showBoardingPass(b, pass));
+            actions.add(pass);
+        }
         if ("CONFIRMED".equals(b.status())) {
             JButton changeSeat = Buttons.secondary("Сменить место");
             JButton cancel = Buttons.danger("Отменить");
             changeSeat.addActionListener(e -> changeSeat(b, changeSeat));
             cancel.addActionListener(e -> cancel(b, cancel));
-            JPanel actions = new JPanel(new MigLayout("insets 0, gap 8", "", "[center]"));
-            actions.setOpaque(false);
             actions.add(changeSeat);
             actions.add(cancel);
+        }
+        if (actions.getComponentCount() > 0) {
             strip.setTrailing(actions);
         }
 
@@ -136,6 +152,9 @@ public class MyTripsPanel extends JPanel {
         trip.setOpaque(false);
         trip.add(strip);
         trip.add(muted(sb.toString()));
+        if (canCheckIn && b.onlineCheckInHint() != null) {
+            trip.add(muted(b.onlineCheckInHint()));
+        }
         if (b.checkInNote() != null && !b.checkInNote().isBlank()) {
             trip.add(muted(b.checkInNote()));
         }
@@ -147,6 +166,59 @@ public class MyTripsPanel extends JPanel {
         l.setFont(Theme.smallFont());
         l.setForeground(Theme.TEXT_MUTED);
         return l;
+    }
+
+    // Онлайн-регистрация: подтверждение или выбор места, затем посадочный талон.
+    private void checkIn(BookingView b, JButton button) {
+        boolean paidChange = "ECO_LIGHT".equals(b.fareCode())
+                && b.seatFee() == 0;
+        String fee = paidChange ? " (+" + money(Fees.SEAT_FEE) + " BYN)" : "";
+        String[] options;
+        String text;
+        if (b.seatNumber() != null) {
+            options = new String[]{"Подтвердить место " + b.seatNumber(), "Выбрать другое" + fee, "Отмена"};
+            text = "Регистрация на рейс " + b.flightNumber() + ". Ваше место — " + b.seatNumber() + ".";
+        } else {
+            options = new String[]{"Назначить автоматически (бесплатно)", "Выбрать место" + fee, "Отмена"};
+            text = "Регистрация на рейс " + b.flightNumber() + ". Место ещё не выбрано.";
+        }
+        int answer = JOptionPane.showOptionDialog(this, text, "Онлайн-регистрация", JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+        String seat = null;
+        if (answer == 1) {
+            seat = SeatMapDialog.choose(SwingUtilities.getWindowAncestor(this), b.flightId(), b.cabinClass(),
+                    b.seatNumber());
+            if (seat == null) {
+                return;
+            }
+        } else if (answer != 0) {
+            return;
+        }
+        CheckInRequest request = new CheckInRequest("ONLINE", seat, false);
+        button.setEnabled(false);
+        UiAsync.run(this,
+                () -> ApiClient.get().post("/api/bookings/" + b.id() + "/check-in", request, BoardingPassDto.class),
+                pass -> {
+                    refresh();
+                    BoardingPassDialog.show(SwingUtilities.getWindowAncestor(this), pass);
+                },
+                ex -> {
+                    button.setEnabled(true);
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Ошибка", JOptionPane.ERROR_MESSAGE);
+                },
+                null);
+    }
+
+    private void showBoardingPass(BookingView b, JButton button) {
+        button.setEnabled(false);
+        UiAsync.run(this,
+                () -> ApiClient.get().get("/api/bookings/" + b.id() + "/boarding-pass", BoardingPassDto.class),
+                pass -> BoardingPassDialog.show(SwingUtilities.getWindowAncestor(this), pass),
+                () -> button.setEnabled(true));
+    }
+
+    private static String money(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.format("%.2f", v).replace('.', ',');
     }
 
     private void changeSeat(BookingView b, JButton button) {

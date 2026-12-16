@@ -1,5 +1,6 @@
 package airport.server.http;
 
+import airport.common.dto.CheckInRequest;
 import airport.common.dto.CreateBookingRequest;
 import airport.common.dto.LoginRequest;
 import airport.common.dto.PassengerRequest;
@@ -8,6 +9,7 @@ import airport.common.dto.SeatChangeRequest;
 import airport.server.service.AuthService;
 import airport.server.service.BoardService;
 import airport.server.service.BookingService;
+import airport.server.service.CheckInService;
 import airport.server.service.PassengerService;
 import airport.server.service.SearchService;
 import airport.server.service.SeatMapService;
@@ -109,6 +111,12 @@ public final class Routes {
         router.add("POST", "/api/bookings/{id}/cancel", r -> bookings.cancel(r.user(), (int) r.pathId(1)));
         router.add("PUT", "/api/bookings/{id}/seat", r -> bookings.changeSeat(
                 r.user(), (int) r.pathId(1), r.body(SeatChangeRequest.class).seatNumber()));
+
+        CheckInService checkIns = new CheckInService(bookings);
+        router.add("POST", "/api/bookings/{id}/check-in", r -> checkIns.checkIn(
+                r.user(), (int) r.pathId(1), r.body(CheckInRequest.class)));
+        router.add("GET", "/api/bookings/{id}/boarding-pass", r -> checkIns.boardingPass(
+                r.user(), (int) r.pathId(1)));
 
         PassengerService passengers = new PassengerService();
         router.add("GET", "/api/passengers", r -> {
