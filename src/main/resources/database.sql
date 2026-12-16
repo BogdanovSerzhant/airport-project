@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS passengers (
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     username      TEXT NOT NULL UNIQUE,
+    display_name  TEXT NOT NULL,                        -- «Фамилия Имя», в интерфейсе вместо логина
     password_hash TEXT NOT NULL,
     salt          TEXT NOT NULL,
     role          TEXT NOT NULL CHECK (role IN ('PASSENGER','AGENT','ADMIN')),

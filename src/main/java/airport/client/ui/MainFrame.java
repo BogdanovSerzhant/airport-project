@@ -52,7 +52,7 @@ public class MainFrame extends JFrame {
         contentPanel.setBackground(Theme.CANVAS);
         contentPanel.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
         sidebar.setOnSelect(this::switchTo);
-        sidebar.setFooter(user == null ? "Гость" : user.username(),
+        sidebar.setFooter(user == null ? "Гость" : user.displayName(),
                 user == null ? "Вход не выполнен" : Labels.role(user.role()), userAction(user));
 
         buildMenu(user == null ? "GUEST" : user.role(), user);

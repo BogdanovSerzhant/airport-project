@@ -103,7 +103,7 @@ public class Sidebar extends JPanel {
         captionLabel.setForeground(Theme.TEXT_MUTED);
         footer.add(nameLabel, "cell 0 0");
         footer.add(captionLabel, "cell 0 1");
-        footer.add(action, "cell 1 0, spany 2, aligny center");
+        footer.add(action, "cell 1 0, spany 2, aligny center, hmin pref");
         footer.revalidate();
     }
 

@@ -90,12 +90,17 @@ public class AuthService {
         return Base64.getEncoder().encodeToString(hash);
     }
 
-    // Создаёт объект пользователя с хешем пароля (id и привязка к пассажиру задаются вызывающим кодом).
-    public User newUser(String username, String password, String role, Integer passengerId) {
+    // Создаёт объект пользователя с хешем пароля (id задаётся при вставке).
+    // displayName — «Фамилия Имя», которое видит клиент вместо логина.
+    public User newUser(String username, String password, String role, Integer passengerId, String displayName) {
+        if (displayName == null || displayName.isBlank()) {
+            throw new IllegalArgumentException("Укажите имя");
+        }
         try {
             String salt = generateSalt();
             User user = new User();
             user.setUsername(username);
+            user.setDisplayName(displayName.trim());
             user.setSalt(salt);
             user.setPasswordHash(hashPassword(password, salt));
             user.setRole(role);
@@ -132,7 +137,8 @@ public class AuthService {
     private LoginResponse openSession(User user) {
         String token = UUID.randomUUID().toString();
         sessions.put(token, new Session(user.getId(), user.getUsername(), user.getRole(), user.getPassengerId()));
-        return new LoginResponse(token, user.getId(), user.getUsername(), user.getRole(), user.getPassengerId());
+        return new LoginResponse(token, user.getId(), user.getUsername(), user.getRole(), user.getPassengerId(),
+                user.getDisplayName());
     }
 
     // Регистрация пассажира: новая запись или привязка к существующему по паспорту и фамилии.
@@ -167,14 +173,16 @@ public class AuthService {
                 created.setPhone(phone.isEmpty() ? null : phone);
                 created.setEmail(email.isEmpty() ? null : email);
                 int passengerId = passengerDAO.insert(c, created);
-                userDAO.insert(c, newUser(username, password, "PASSENGER", passengerId));
+                userDAO.insert(c, newUser(username, password, "PASSENGER", passengerId,
+                        lastName + " " + firstName));
                 return "Регистрация завершена";
             }
             if (!isLinkable(c, p, lastName)) {
                 throw new ApiException(409, "Пассажир с таким паспортом уже зарегистрирован. "
                         + "Обратитесь к сотруднику аэропорта");
             }
-            userDAO.insert(c, newUser(username, password, "PASSENGER", p.getId()));
+            userDAO.insert(c, newUser(username, password, "PASSENGER", p.getId(),
+                    p.getLastName().trim() + " " + p.getFirstName().trim()));
             // TODO Task 20: заменить прямое обновление вызовом PassengerService.update (правила 6.15).
             boolean changed = false;
             if (!firstName.equals(p.getFirstName())) {

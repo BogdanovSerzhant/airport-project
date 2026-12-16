@@ -37,10 +37,12 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 // Начальные данные: пользователи, типы ВС, тарифы и расписание рейсов на 7 дней и случайные брони на будущие рейсы.
 public final class SeedData {
@@ -102,14 +104,14 @@ public final class SeedData {
     }
 
     private static void seedReferenceData(Connection c, UserDAO userDAO, AuthService auth) throws SQLException {
-        userDAO.insert(c, auth.newUser("admin", "admin123", "ADMIN", null));
-        userDAO.insert(c, auth.newUser("agent", "agent1234", "AGENT", null));
+        userDAO.insert(c, auth.newUser("admin", "admin123", "ADMIN", null, "Сергеев Алексей"));
+        userDAO.insert(c, auth.newUser("agent", "agent1234", "AGENT", null, "Козлова Мария"));
         Passenger ivan = new Passenger();
-        ivan.setFirstName("Иван");
+        ivan.setFirstName("Иван Петрович");
         ivan.setLastName("Иванов");
         ivan.setPassportNumber("MP1234567");
         int ivanId = new PassengerDAO().insert(c, ivan);
-        userDAO.insert(c, auth.newUser("ivanov", "pass1234", "PASSENGER", ivanId));
+        userDAO.insert(c, auth.newUser("ivanov", "pass1234", "PASSENGER", ivanId, "Иванов Иван"));
 
         AircraftTypeDAO aircraft = new AircraftTypeDAO();
         aircraft.insert(c, aircraftType("B738", "Boeing 737-800", 3, "AC-DF", 26, "ABC-DEF", "14,15", 4));
@@ -184,13 +186,17 @@ public final class SeedData {
         final int passengerCount = 120;
         PassengerDAO passengerDAO = new PassengerDAO();
         List<Integer> passengerIds = new ArrayList<>();
+        Random names = new Random(15);
+        Set<String> usedNames = new HashSet<>();
+        usedNames.add("Иванов Иван Петрович");
         for (int i = 1; i <= passengerCount; i++) {
-            String passport = String.format("TS%07d", i);
+            String passport = demoPassport(i);
             Passenger p = passengerDAO.findByPassport(c, passport);
             if (p == null) {
+                String[] fio = uniqueName(names, usedNames);
                 p = new Passenger();
-                p.setFirstName("Тест");
-                p.setLastName("Тестов" + i);
+                p.setLastName(fio[0]);
+                p.setFirstName(fio[1] + " " + fio[2]);
                 p.setPassportNumber(passport);
                 p.setId(passengerDAO.insert(c, p));
             }
@@ -305,7 +311,7 @@ public final class SeedData {
         int count = (int) Math.round(seats.size() * 0.6);
         List<Integer> passengerIds = new ArrayList<>();
         for (int i = 1; i <= 120; i++) {
-            passengerIds.add(passengerDAO.findByPassport(c, String.format("TS%07d", i)).getId());
+            passengerIds.add(passengerDAO.findByPassport(c, demoPassport(i)).getId());
         }
         Collections.shuffle(passengerIds, rnd);
         for (int i = 0; i < count && i < passengerIds.size(); i++) {
@@ -363,6 +369,22 @@ public final class SeedData {
         ci.setDocumentChecked(agentId != null);
         ci.setBoardingPassCode(code);
         dao.insert(c, ci);
+    }
+
+    // Паспорт тестового пассажира: MP и 7 цифр, не пересекается с MP1234567 Иванова.
+    public static String demoPassport(int index) {
+        return String.format("MP%07d", 3_100_000 + index);
+    }
+
+    private static String[] uniqueName(Random random, Set<String> usedNames) {
+        for (int attempt = 0; attempt < 1000; attempt++) {
+            String[] fio = RussianNames.next(random);
+            String full = fio[0] + " " + fio[1] + " " + fio[2];
+            if (usedNames.add(full)) {
+                return fio;
+            }
+        }
+        throw new IllegalStateException("Не удалось подобрать уникальное ФИО");
     }
 
     private static Flight newFlight(String number, String fromCity, String fromAirport, String toCity,

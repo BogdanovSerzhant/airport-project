@@ -29,15 +29,16 @@ public class UserDAO {
 
     // Возвращает id нового пользователя.
     public int insert(Connection c, User u) throws SQLException {
-        String sql = "INSERT INTO users (username, password_hash, salt, role, passenger_id, blocked) "
-                + "VALUES (?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO users (username, display_name, password_hash, salt, role, passenger_id, blocked) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement st = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             st.setString(1, u.getUsername());
-            st.setString(2, u.getPasswordHash());
-            st.setString(3, u.getSalt());
-            st.setString(4, u.getRole());
-            Rows.setInteger(st, 5, u.getPassengerId());
-            st.setInt(6, u.isBlocked() ? 1 : 0);
+            st.setString(2, u.getDisplayName());
+            st.setString(3, u.getPasswordHash());
+            st.setString(4, u.getSalt());
+            st.setString(5, u.getRole());
+            Rows.setInteger(st, 6, u.getPassengerId());
+            st.setInt(7, u.isBlocked() ? 1 : 0);
             st.executeUpdate();
             try (ResultSet keys = st.getGeneratedKeys()) {
                 keys.next();
@@ -65,6 +66,7 @@ public class UserDAO {
         User u = new User();
         u.setId(rs.getInt("id"));
         u.setUsername(rs.getString("username"));
+        u.setDisplayName(rs.getString("display_name"));
         u.setPasswordHash(rs.getString("password_hash"));
         u.setSalt(rs.getString("salt"));
         u.setRole(rs.getString("role"));

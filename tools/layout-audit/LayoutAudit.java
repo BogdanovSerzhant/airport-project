@@ -240,7 +240,7 @@ public class LayoutAudit {
         String checkedIn = pnr("CHECKED_IN", false);
 
         showCard(f, "counter");
-        counterQuery(f, "Тестов1");
+        counterQuery(f, airport.server.database.SeedData.demoPassport(1));
         auditMain(role + "-counter-list", f);
         counterQuery(f, confirmed);
         auditMain(role + "-counter-checkin", f);
@@ -287,10 +287,11 @@ public class LayoutAudit {
     }
 
     // Бронь на рейс B2 761 (стойки открыты) в нужном статусе.
-    // Поиск брони ограничен 100 строками, поэтому перебираются пассажиры Тестов1..Тестов120.
+    // Поиск ограничен 100 строками, поэтому перебираются паспорта тестовых пассажиров.
     static String pnr(String status, boolean needCheckIn) {
         for (int i = 1; i <= 120; i++) {
-            List<BookingView> found = ApiClient.get().get("/api/bookings?query=" + ApiClient.enc("Тестов" + i),
+            List<BookingView> found = ApiClient.get().get("/api/bookings?query="
+                    + ApiClient.enc(airport.server.database.SeedData.demoPassport(i)),
                     new TypeToken<List<BookingView>>() { }.getType());
             for (BookingView b : found) {
                 if ("B2 761".equals(b.flightNumber()) && status.equals(b.status())
@@ -581,6 +582,12 @@ public class LayoutAudit {
     static void walk(Container root, Component c, String screen, Set<String> out) {
         if (!c.isVisible()) {
             return;
+        }
+        // Кнопки заголовка окна FlatLaf на Windows ниже своей «обычной» высоты и не относятся к экрану.
+        for (Component p = c; p != null; p = p.getParent()) {
+            if (p.getClass().getName().contains("FlatTitlePane")) {
+                return;
+            }
         }
         if (checked(c)) {
             check(root, c, screen, out);

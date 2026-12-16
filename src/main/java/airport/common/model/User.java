@@ -4,6 +4,7 @@ public class User {
 
     private int id;
     private String username;
+    private String displayName;
     private String passwordHash;
     private String salt;
     private String role;
@@ -27,6 +28,14 @@ public class User {
 
     public void setUsername(String username) {
         this.username = username;
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
     }
 
     public String getPasswordHash() {

@@ -14,7 +14,7 @@ public final class Labels {
             "ECO_LIGHT", "Эконом Лайт", "ECO_STANDARD", "Эконом Стандарт", "BUSINESS", "Бизнес");
     private static final Map<String, String> CABIN = Map.of("ECONOMY", "Эконом", "BUSINESS", "Бизнес");
     private static final Map<String, String> ROLE = Map.of(
-            "PASSENGER", "Пассажир", "AGENT", "Агент", "ADMIN", "Администратор");
+            "PASSENGER", "Пассажир", "AGENT", "Сотрудник аэропорта", "ADMIN", "Администратор");
 
     private Labels() {
     }
