@@ -1,6 +1,8 @@
 package airport.server.database;
 
 import airport.common.Times;
+import airport.common.dto.CreateBookingRequest;
+import airport.common.model.FlightFare;
 import airport.common.model.AircraftType;
 import airport.common.model.FareType;
 import airport.common.model.Flight;
@@ -11,7 +13,11 @@ import airport.server.dao.FareDAO;
 import airport.server.dao.FlightDAO;
 import airport.server.dao.PassengerDAO;
 import airport.server.dao.UserDAO;
+import airport.server.http.ApiException;
+import airport.server.http.Session;
 import airport.server.service.AuthService;
+import airport.server.service.BookingService;
+import airport.server.service.SeatMapService;
 import airport.server.service.FlightEventService;
 import airport.server.service.FlightOpsService;
 import airport.server.service.ResourceService;
@@ -21,12 +27,15 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
 
-// Начальные данные: пользователи, типы ВС, тарифы и расписание рейсов на 7 дней (брони добавляются в Task 19).
+// Начальные данные: пользователи, типы ВС, тарифы и расписание рейсов на 7 дней и случайные брони на будущие рейсы.
 public final class SeedData {
     private SeedData() {
     }
@@ -64,14 +73,19 @@ public final class SeedData {
             }
             FlightDAO flights = new FlightDAO();
             LocalDate today = LocalDate.now();
+            List<LocalDate> createdDays = new ArrayList<>();
             for (int i = 0; i < 7; i++) {
                 LocalDate day = today.plusDays(i);
                 if (flights.findByDateRange(c, day, day).isEmpty()) {
                     createDaySchedule(c, day, aircraftIds);
+                    createdDays.add(day);
                 }
             }
             if (fresh) {
                 createSpecialFlights(c, aircraftIds);
+            }
+            if (fresh || !createdDays.isEmpty()) {
+                createRandomBookings(c, userDAO, createdDays);
             }
             return null;
         });
@@ -149,6 +163,61 @@ public final class SeedData {
                 flights.update(c, delayed);
                 FlightEventService.log(c, delayedId, "GATE_CHANGED", "Гейт изменён: " + oldGate + " → " + candidate, null);
                 break;
+            }
+        }
+    }
+
+    // Случайные брони от имени агента: на каждый будущий рейс — 20–40 % из 18 тестовых пассажиров.
+    private static void createRandomBookings(Connection c, UserDAO userDAO, List<LocalDate> days)
+            throws SQLException {
+        PassengerDAO passengerDAO = new PassengerDAO();
+        List<Integer> passengerIds = new ArrayList<>();
+        for (int i = 1; i <= 18; i++) {
+            String passport = String.format("TS%07d", i);
+            Passenger p = passengerDAO.findByPassport(c, passport);
+            if (p == null) {
+                p = new Passenger();
+                p.setFirstName("Тест");
+                p.setLastName("Тестов" + i);
+                p.setPassportNumber(passport);
+                p.setId(passengerDAO.insert(c, p));
+            }
+            passengerIds.add(p.getId());
+        }
+        Session agent = new Session(userDAO.findByUsername(c, "agent").getId(), "agent", "AGENT", null);
+        BookingService bookings = new BookingService();
+        FlightDAO flightDAO = new FlightDAO();
+        FareDAO fareDAO = new FareDAO();
+        AircraftTypeDAO aircraftDAO = new AircraftTypeDAO();
+        LocalDateTime limit = LocalDateTime.now().plus(Config.BOOKING_CLOSE);
+        List<Flight> targets = new ArrayList<>();
+        for (LocalDate day : days) {
+            targets.addAll(flightDAO.findByDateRange(c, day, day));
+        }
+        Random rnd = new Random(42);
+        for (Flight f : targets) {
+            if (!Times.parse(f.getDepartureTime()).isAfter(limit) || !"SCHEDULED".equals(f.getStatus())
+                    && !"DELAYED".equals(f.getStatus())) {
+                continue;
+            }
+            List<FlightFare> fares = fareDAO.flightFares(c, f.getId());
+            List<Integer> pool = new ArrayList<>(passengerIds);
+            Collections.shuffle(pool, rnd);
+            int count = (int) Math.round(pool.size() * (0.2 + 0.2 * rnd.nextDouble()));
+            for (int i = 0; i < count; i++) {
+                FlightFare fare = fares.get(rnd.nextInt(fares.size()));
+                String cabin = "BUSINESS".equals(fare.getFareCode()) ? "BUSINESS" : "ECONOMY";
+                String seat = null;
+                if (rnd.nextBoolean()) {
+                    var seats = SeatMapService.buildSeats(aircraftDAO.findById(c, f.getAircraftTypeId())).stream()
+                            .filter(s -> s.cabinClass().equals(cabin)).toList();
+                    seat = seats.get(rnd.nextInt(seats.size())).number();
+                }
+                try {
+                    bookings.create(c, agent, new CreateBookingRequest(f.getId(), fare.getFareCode(), seat, pool.get(i)));
+                } catch (ApiException e) {
+                    // место уже занято — пропускаем бронь
+                }
             }
         }
     }

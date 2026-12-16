@@ -1,9 +1,14 @@
 package airport.server.http;
 
+import airport.common.dto.CreateBookingRequest;
 import airport.common.dto.LoginRequest;
+import airport.common.dto.PassengerRequest;
 import airport.common.dto.RegisterRequest;
+import airport.common.dto.SeatChangeRequest;
 import airport.server.service.AuthService;
 import airport.server.service.BoardService;
+import airport.server.service.BookingService;
+import airport.server.service.PassengerService;
 import airport.server.service.SearchService;
 import airport.server.service.SeatMapService;
 
@@ -92,6 +97,32 @@ public final class Routes {
         });
         router.add("GET", "/api/flights/{id}", r -> search.details((int) r.pathId(1)));
         router.add("GET", "/api/flights/{id}/seats", r -> seatMap.getSeatMap((int) r.pathId(1)));
+
+        BookingService bookings = new BookingService();
+        router.add("POST", "/api/bookings", r -> bookings.create(
+                r.requireRole("PASSENGER", "AGENT", "ADMIN"), r.body(CreateBookingRequest.class)));
+        router.add("GET", "/api/bookings/my", r -> bookings.my(r.requireRole("PASSENGER")));
+        router.add("GET", "/api/bookings", r -> {
+            r.requireRole("AGENT", "ADMIN");
+            return bookings.find(r.query("query"));
+        });
+        router.add("POST", "/api/bookings/{id}/cancel", r -> bookings.cancel(r.user(), (int) r.pathId(1)));
+        router.add("PUT", "/api/bookings/{id}/seat", r -> bookings.changeSeat(
+                r.user(), (int) r.pathId(1), r.body(SeatChangeRequest.class).seatNumber()));
+
+        PassengerService passengers = new PassengerService();
+        router.add("GET", "/api/passengers", r -> {
+            r.requireRole("AGENT", "ADMIN");
+            return passengers.search(r.query("query"));
+        });
+        router.add("POST", "/api/passengers", r -> {
+            r.requireRole("AGENT", "ADMIN");
+            return passengers.create(r.body(PassengerRequest.class));
+        });
+        router.add("PUT", "/api/passengers/{id}", r -> {
+            r.requireRole("AGENT", "ADMIN");
+            return passengers.update((int) r.pathId(1), r.body(PassengerRequest.class));
+        });
         return router;
     }
 }
