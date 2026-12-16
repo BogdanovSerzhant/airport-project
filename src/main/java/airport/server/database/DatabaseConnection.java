@@ -16,6 +16,65 @@ public class DatabaseConnection {
     // Формируем строку подключения, добавляя путь к файлу базы данных.
     private static final String URL = "jdbc:sqlite:" + DB_PATH;
 
+    // Блок работы с соединением: может бросать любые исключения.
+    @FunctionalInterface
+    public interface SqlWork<T> {
+        T run(Connection c) throws Exception;
+    }
+
+    // Выполняет работу в одной транзакции: commit при успехе, rollback при любом исключении.
+    // Непроверяемые исключения (например, ApiException) пробрасываются как есть,
+    // проверяемые оборачиваются в RuntimeException.
+    public static <T> T inTransaction(SqlWork<T> work) {
+        try (Connection c = getConnection()) {
+            c.setAutoCommit(false);
+            try {
+                T result = work.run(c);
+                c.commit();
+                return result;
+            } catch (Throwable e) {
+                try {
+                    c.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw sneak(e);
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    // Выполняет чтение на отдельном соединении без транзакции.
+    public static <T> T read(SqlWork<T> work) {
+        try (Connection c = getConnection()) {
+            return work.run(c);
+        } catch (Throwable e) {
+            throw sneak(e);
+        }
+    }
+
+    private static RuntimeException sneak(Throwable e) {
+        if (e instanceof RuntimeException re) {
+            throw re;
+        }
+        if (e instanceof Error err) {
+            throw err;
+        }
+        return new RuntimeException(e);
+    }
+
+    // Удаляет файл базы данных вместе с файлами WAL (для сброса демо-данных).
+    public static void deleteDatabaseFile() {
+        try {
+            for (String suffix : new String[]{"", "-wal", "-shm"}) {
+                Files.deleteIfExists(Path.of(DB_PATH + suffix));
+            }
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("Не удалось удалить файл базы данных: " + e.getMessage(), e);
+        }
+    }
+
     // Создаёт и возвращает новое подключение к базе данных SQLite.
     public static Connection getConnection() throws SQLException {
 
@@ -26,6 +85,8 @@ public class DatabaseConnection {
         // Это позволяет SQLite контролировать связи между таблицами.
         try (Statement statement = connection.createStatement()) {
             statement.execute("PRAGMA foreign_keys = ON");
+            // При одновременной записи SQLite подождёт до 5 секунд, а не упадёт с ошибкой.
+            statement.execute("PRAGMA busy_timeout = 5000");
         }
 
         // Возвращаем готовое подключение для дальнейшей работы с базой данных.
@@ -45,6 +106,11 @@ public class DatabaseConnection {
 
             // Открываем подключение к базе данных для выполнения SQL-команд.
             try (Connection connection = getConnection()) {
+
+                // Режим WAL включается один раз: чтение не блокируется записью.
+                try (Statement wal = connection.createStatement()) {
+                    wal.execute("PRAGMA journal_mode = WAL");
+                }
 
                 // Объявляем переменную для хранения содержимого SQL-скрипта.
                 String sql;
@@ -113,7 +179,7 @@ public class DatabaseConnection {
             }
 
             // Выводим сообщение в консоль, если все команды скрипта выполнены успешно.
-            System.out.println("База данных успешно создана!");
+            System.out.println("Схема базы данных применена.");
 
         } catch (Exception e) {
 
