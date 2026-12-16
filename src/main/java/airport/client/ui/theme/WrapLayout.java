@@ -27,6 +27,11 @@ public class WrapLayout implements LayoutManager {
         return d;
     }
 
+    // Ширина ряда в одну строку, независимо от текущей ширины контейнера.
+    public int naturalWidth(Container target) {
+        return size(target, Integer.MAX_VALUE).width;
+    }
+
     // По ширине — самый широкий элемент: уже ряд не сжимается, а переносится.
     @Override
     public Dimension minimumLayoutSize(Container target) {

@@ -31,7 +31,7 @@ public final class Dialogs {
         return root;
     }
 
-    // pack(), затем не больше 90 % рабочей области экрана; минимум — по раскладке (панель кнопок целиком); по центру владельца.
+    // pack(), затем не больше 90 % рабочей области экрана; минимум — по раскладке (панель кнопок целиком); по центру владельца (при первой подгонке).
     public static void fitToScreen(JDialog dialog) {
         GraphicsConfiguration gc = dialog.getGraphicsConfiguration();
         Rectangle screen = gc.getBounds();
@@ -49,6 +49,9 @@ public final class Dialogs {
         Dimension min = dialog.getMinimumSize();
         dialog.setMinimumSize(new Dimension(Math.min(min.width, width), Math.min(min.height, height)));
         dialog.setSize(width, height);
-        dialog.setLocationRelativeTo(dialog.getOwner());
+        // Повторная подгонка открытого диалога (данные пришли позже) не сдвигает его с места.
+        if (!dialog.isShowing()) {
+            dialog.setLocationRelativeTo(dialog.getOwner());
+        }
     }
 }

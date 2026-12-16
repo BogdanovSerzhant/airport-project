@@ -16,6 +16,7 @@ import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLayer;
 import javax.swing.JPanel;
+import javax.swing.Timer;
 import javax.swing.plaf.LayerUI;
 import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
@@ -23,6 +24,7 @@ import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.WindowAdapter;
@@ -43,7 +45,7 @@ public class MainFrame extends JFrame {
         setTitle("Система автоматизации работы аэропорта");
         setMinimumSize(new Dimension(1024, 700));
         UiScale.sizeToScreen(this, 0.8);
-        setExtendedState(MAXIMIZED_BOTH);
+        maximize();
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
         int pad = UiScale.px(Theme.PAD_PAGE);
@@ -60,34 +62,42 @@ public class MainFrame extends JFrame {
         repaintAfterWindowChanges();
     }
 
-    // После показа, изменения размера и возврата из диалога окно перерисовывается целиком, уже в новой
-    // раскладке: на macOS иначе в буфере окна остаются пиксели прежней раскладки (двойной блок пользователя
-    // в боковой панели, обрезанный верх под заголовком окна).
+    // Окно на весь экран. На macOS MAXIMIZED_BOTH до показа окна раскладывает содержимое с неверными отступами
+    // рамки (верх уходит под заголовок окна), поэтому там окно сразу получает размер рабочей области экрана.
+    private void maximize() {
+        if (System.getProperty("os.name", "").toLowerCase().contains("mac")) {
+            setBounds(GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds());
+        } else {
+            setExtendedState(MAXIMIZED_BOTH);
+        }
+    }
+
+    // После показа, изменения размера и возврата из диалога окно заново раскладывается и перерисовывается
+    // целиком (не чаще раза в 100 мс): на macOS иначе в буфере окна остаются пиксели прежней раскладки
+    // (двойной блок пользователя в боковой панели).
     private void repaintAfterWindowChanges() {
+        Timer relayout = new Timer(100, e -> {
+            invalidate();
+            validate();
+            getRootPane().repaint();
+        });
+        relayout.setRepeats(false);
         addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
-                repaintLater();
+                relayout.restart();
             }
 
             @Override
             public void componentShown(ComponentEvent e) {
-                repaintLater();
+                relayout.restart();
             }
         });
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowActivated(WindowEvent e) {
-                repaintLater();
+                relayout.restart();
             }
-        });
-    }
-
-    private void repaintLater() {
-        javax.swing.SwingUtilities.invokeLater(() -> {
-            invalidate();
-            validate();
-            getRootPane().repaint();
         });
     }
 

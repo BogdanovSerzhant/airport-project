@@ -30,13 +30,22 @@ public class TrailingLayout implements LayoutManager {
         return null;
     }
 
+    // Ширина действий в одну строку: у ряда с WrapLayout — без учёта текущей (возможно, узкой) ширины,
+    // иначе после сужения окна ряд остался бы перенесённым и при расширении.
+    private static int naturalWidth(Component t) {
+        if (t instanceof Container c && c.getLayout() instanceof WrapLayout wrap) {
+            return wrap.naturalWidth(c);
+        }
+        return t.getPreferredSize().width;
+    }
+
     private boolean below(Container parent, Component trailing) {
         if (trailing == null || parent.getWidth() == 0) {
             return false;
         }
         Insets in = parent.getInsets();
         return parent.getWidth() - in.left - in.right
-                < main.getMinimumSize().width + UiScale.px(gap) + trailing.getPreferredSize().width;
+                < main.getMinimumSize().width + UiScale.px(gap) + naturalWidth(trailing);
     }
 
     @Override
@@ -57,10 +66,11 @@ public class TrailingLayout implements LayoutManager {
         Dimension d = new Dimension(m);
         if (t != null) {
             Dimension tp = t.getPreferredSize();
+            int tw = naturalWidth(t);
             if (below || minimum) {
-                d.width = Math.max(m.width, minimum ? t.getMinimumSize().width : tp.width);
+                d.width = Math.max(m.width, minimum ? t.getMinimumSize().width : tw);
             } else {
-                d.width = m.width + UiScale.px(gap) + tp.width;
+                d.width = m.width + UiScale.px(gap) + tw;
             }
             d.height = below ? m.height + tp.height + UiScale.px(8) : Math.max(m.height, tp.height);
         }
@@ -82,7 +92,7 @@ public class TrailingLayout implements LayoutManager {
             return;
         }
         Dimension tp = t.getPreferredSize();
-        int tw = Math.min(tp.width, w);
+        int tw = Math.min(naturalWidth(t), w);
         if (below) {
             int mh = Math.min(main.getPreferredSize().height, h);
             main.setBounds(in.left, in.top, w, mh);
