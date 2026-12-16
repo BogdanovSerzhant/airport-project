@@ -141,9 +141,9 @@ public class MyTripsPanel extends JPanel {
         StringBuilder sb = new StringBuilder(b.passengerName()).append(", код брони ").append(b.pnr())
                 .append(", место ").append(b.seatNumber() == null ? "не выбрано" : b.seatNumber())
                 .append(", ").append(Labels.fare(b.fareCode()))
-                .append(", итого ").append(String.format("%.2f", b.total())).append(" BYN");
+                .append(", итого ").append(Money.format(b.total()));
         if (b.refund() != null) {
-            sb.append(", возврат ").append(String.format("%.2f", b.refund())).append(" BYN");
+            sb.append(", возврат ").append(Money.format(b.refund()));
         }
         if (!"SCHEDULED".equals(b.flightStatus())) {
             sb.append(", рейс: ").append(Labels.flightStatus(b.flightStatus()).toLowerCase());
@@ -172,7 +172,7 @@ public class MyTripsPanel extends JPanel {
     private void checkIn(BookingView b, JButton button) {
         boolean paidChange = "ECO_LIGHT".equals(b.fareCode())
                 && b.seatFee() == 0;
-        String fee = paidChange ? " (+" + money(Fees.SEAT_FEE) + " BYN)" : "";
+        String fee = paidChange ? " (+" + Money.format(Fees.SEAT_FEE) + ")" : "";
         String[] options;
         String text;
         if (b.seatNumber() != null) {
@@ -217,10 +217,6 @@ public class MyTripsPanel extends JPanel {
                 () -> button.setEnabled(true));
     }
 
-    private static String money(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.format("%.2f", v).replace('.', ',');
-    }
-
     private void changeSeat(BookingView b, JButton button) {
         String seat = SeatMapDialog.choose(SwingUtilities.getWindowAncestor(this), b.flightId(), b.cabinClass(),
                 b.seatNumber());
@@ -245,7 +241,7 @@ public class MyTripsPanel extends JPanel {
                             .filter(f -> f.code().equals(b.fareCode())).findFirst()
                             .map(FareView::refundable).orElse(false);
                     String text = "Отменить бронь " + b.pnr() + "?"
-                            + (refundable ? "\nБудет возвращено " + String.format("%.2f", b.total()) + " BYN."
+                            + (refundable ? "\nБудет возвращено " + Money.format(b.total()) + "."
                             : "\nДеньги не возвращаются.");
                     if (JOptionPane.showConfirmDialog(this, text, "Отмена брони", JOptionPane.YES_NO_OPTION,
                             JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION) {
@@ -266,7 +262,7 @@ public class MyTripsPanel extends JPanel {
                 () -> ApiClient.get().post("/api/bookings/" + b.id() + "/cancel", null, CancelResult.class),
                 r -> {
                     JOptionPane.showMessageDialog(this, r.refund() > 0
-                            ? "Бронь отменена. Возврат: " + String.format("%.2f", r.refund()) + " BYN"
+                            ? "Бронь отменена. Возврат: " + Money.format(r.refund()) 
                             : "Бронь отменена. Деньги не возвращаются.", "Отмена брони",
                             JOptionPane.INFORMATION_MESSAGE);
                     refresh();

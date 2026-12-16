@@ -1,5 +1,6 @@
 package airport.server.http;
 
+import airport.common.dto.AddBagRequest;
 import airport.common.dto.CheckInRequest;
 import airport.common.dto.CreateBookingRequest;
 import airport.common.dto.LoginRequest;
@@ -7,6 +8,7 @@ import airport.common.dto.PassengerRequest;
 import airport.common.dto.RegisterRequest;
 import airport.common.dto.SeatChangeRequest;
 import airport.server.service.AuthService;
+import airport.server.service.BaggageService;
 import airport.server.service.BoardService;
 import airport.server.service.BookingService;
 import airport.server.service.CheckInService;
@@ -118,6 +120,19 @@ public final class Routes {
         router.add("GET", "/api/bookings/{id}/boarding-pass", r -> checkIns.boardingPass(
                 r.user(), (int) r.pathId(1)));
 
+        BaggageService baggage = new BaggageService(bookings);
+        router.add("GET", "/api/bookings/{id}/baggage", r -> baggage.list(r.user(), (int) r.pathId(1)));
+        router.add("GET", "/api/bookings/{id}/baggage/quote", r -> {
+            r.requireRole("AGENT", "ADMIN");
+            return baggage.quote(r.user(), (int) r.pathId(1), parseWeight(r.query("weight")));
+        });
+        router.add("POST", "/api/bookings/{id}/baggage", r -> baggage.add(
+                r.user(), (int) r.pathId(1), r.body(AddBagRequest.class)));
+        router.add("DELETE", "/api/baggage/{id}", r -> {
+            baggage.remove(r.user(), (int) r.pathId(1));
+            return Map.of();
+        });
+
         PassengerService passengers = new PassengerService();
         router.add("GET", "/api/passengers", r -> {
             r.requireRole("AGENT", "ADMIN");
@@ -132,5 +147,17 @@ public final class Routes {
             return passengers.update((int) r.pathId(1), r.body(PassengerRequest.class));
         });
         return router;
+    }
+
+    private static double parseWeight(String text) {
+        try {
+            double v = Double.parseDouble(text == null ? "" : text.trim().replace(',', '.'));
+            if (!Double.isNaN(v) && !Double.isInfinite(v)) {
+                return v;
+            }
+        } catch (NumberFormatException ignored) {
+            // ниже общий текст
+        }
+        throw new ApiException(400, "Введите вес в килограммах");
     }
 }

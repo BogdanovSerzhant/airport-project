@@ -322,11 +322,11 @@ public class BookingWizardDialog extends JDialog {
                 updateCost();
             });
             fareGroup.add(rb);
-            JLabel price = new JLabel(money(f.price()) + " BYN");
+            JLabel price = new JLabel(Money.format(f.price()));
             price.setFont(Theme.semibold(13));
             String rules = Labels.cabin(f.cabinClass()) + ", багаж " + f.checkedBags() + " × " + f.bagMaxKg()
                     + " кг, ручная кладь " + f.carryOnKg() + " кг, выбор места "
-                    + (f.freeSeatChoice() ? "бесплатно" : money(Fees.SEAT_FEE) + " BYN") + ", "
+                    + (f.freeSeatChoice() ? "бесплатно" : Money.format(Fees.SEAT_FEE)) + ", "
                     + (f.refundable() ? "возврат возможен" : "деньги не возвращаются")
                     + (free > 0 ? "" : ". Нет свободных мест");
 
@@ -385,7 +385,7 @@ public class BookingWizardDialog extends JDialog {
         seatLabel.setText(seat == null ? "Место не выбрано" : "Выбрано место " + seat);
         seatFeeNote.setText(fare == null ? " " : fare.freeSeatChoice()
                 ? "Для тарифа «" + fare.name() + "» выбор места бесплатный"
-                : "Для тарифа «" + fare.name() + "» выбор места стоит " + money(Fees.SEAT_FEE) + " BYN");
+                : "Для тарифа «" + fare.name() + "» выбор места стоит " + Money.format(Fees.SEAT_FEE));
         noSeatButton.setEnabled(seat != null);
         updateCost();
     }
@@ -398,13 +398,13 @@ public class BookingWizardDialog extends JDialog {
         } else {
             double fee = seatFee();
             cost.add(new JLabel("Тариф «" + fare.name() + "»"));
-            cost.add(new JLabel(money(fare.price()) + " BYN"), "wrap");
+            cost.add(new JLabel(Money.format(fare.price())), "wrap");
             if (fee > 0) {
                 cost.add(new JLabel("Выбор места " + seat));
-                cost.add(new JLabel(money(fee) + " BYN"), "wrap");
+                cost.add(new JLabel(Money.format(fee)), "wrap");
             }
             JLabel total = new JLabel("Итого");
-            JLabel totalValue = new JLabel(money(fare.price() + fee) + " BYN");
+            JLabel totalValue = new JLabel(Money.format(fare.price() + fee));
             total.setFont(Theme.semibold(15));
             totalValue.setFont(Theme.semibold(15));
             cost.add(total, "gaptop 4");
@@ -498,8 +498,8 @@ public class BookingWizardDialog extends JDialog {
                     booked = true;
                     String what = created.seatNumber() == null ? "Рейс " + flight.flightNumber() + " забронирован"
                             : "Место " + created.seatNumber() + " забронировано";
-                    String sum = "Тариф " + money(created.farePrice()) + " BYN + место " + money(created.seatFee())
-                            + " BYN, итого " + money(created.total()) + " BYN";
+                    String sum = "Тариф " + Money.format(created.farePrice()) + " + место " + Money.format(created.seatFee())
+                            + ", итого " + Money.format(created.total()) ;
                     JOptionPane.showMessageDialog(this, what + ", код брони " + created.pnr() + "\n" + sum,
                             "Бронирование", JOptionPane.INFORMATION_MESSAGE);
                     dispose();
@@ -518,10 +518,6 @@ public class BookingWizardDialog extends JDialog {
         l.setFont(Theme.smallFont());
         l.setForeground(Theme.TEXT_MUTED);
         return l;
-    }
-
-    private static String money(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.format("%.2f", v);
     }
 
     // Проявление шага со сдвигом: direction 1 — справа налево (вперёд), -1 — слева направо (назад).

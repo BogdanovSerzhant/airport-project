@@ -250,7 +250,7 @@ public class SearchPanel extends JPanel {
         String current = dateField.getText().trim();
         for (DayPrice d : calendar) {
             boolean selected = d.date().equals(current);
-            String price = d.minPrice() == null ? "нет рейсов" : "от " + money(d.minPrice());
+            String price = d.minPrice() == null ? "нет рейсов" : "от " + Money.format(d.minPrice());
             JButton b = new JButton("<html><center>" + LocalDate.parse(d.date()).format(SHORT_DATE) + "<br>"
                     + price + "</center></html>");
             b.putClientProperty(FlatClientProperties.STYLE, selected
@@ -316,7 +316,7 @@ public class SearchPanel extends JPanel {
         if (f.minPriceBusiness() != null) {
             free.add("бизнес " + f.freeBusiness());
         }
-        JLabel priceLabel = new JLabel(price == null ? "Мест нет" : "от " + money(price) + " BYN");
+        JLabel priceLabel = new JLabel(price == null ? "Мест нет" : "от " + Money.format(price));
         priceLabel.setFont(Theme.semibold(15));
         JButton choose = Buttons.secondary("Выбрать");
         choose.setEnabled(price != null);
@@ -348,9 +348,5 @@ public class SearchPanel extends JPanel {
         int h = minutes / 60;
         int m = minutes % 60;
         return h == 0 ? m + " мин" : m == 0 ? h + " ч" : h + " ч " + m + " мин";
-    }
-
-    private static String money(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.format("%.2f", v);
     }
 }
