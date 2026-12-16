@@ -31,6 +31,12 @@ public class BoardPanel extends JPanel {
     private final JTextField dateField = new JTextField(LocalDate.now().toString(), 9);
     private final JButton refreshButton = new JButton("Обновить");
     private final JLabel statusLabel = new JLabel(" ");
+    // Таймер живёт, пока панель в окне: addNotify запускает, removeNotify (dispose окна) останавливает.
+    private final Timer timer = new Timer(15_000, e -> {
+        if (isShowing()) {
+            refresh(false);
+        }
+    });
     private boolean loading;
 
     public BoardPanel() {
@@ -61,13 +67,19 @@ public class BoardPanel extends JPanel {
             refresh(true);
         });
 
-        Timer timer = new Timer(15_000, e -> {
-            if (isShowing()) {
-                refresh(false);
-            }
-        });
-        timer.start();
         refresh(true);
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        timer.start();
+    }
+
+    @Override
+    public void removeNotify() {
+        timer.stop();
+        super.removeNotify();
     }
 
     private void shiftDate(int days) {
