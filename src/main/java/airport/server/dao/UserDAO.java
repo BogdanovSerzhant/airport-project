@@ -1,96 +1,75 @@
-
 package airport.server.dao;
 
-import airport.server.database.DatabaseConnection;
 import airport.common.model.User;
 
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
 
-// Класс UserDAO отвечает за работу с таблицей users в базе данных.
-// Он позволяет находить существующих пользователей и создавать новые учётные записи.
+// Доступ к таблице users. Соединением управляет вызывающий код.
 public class UserDAO {
 
-    // Ищет пользователя в базе данных по его имени.
-    // Метод используется при авторизации и проверке существования логина.
-    public User findByUsername(String username) {
-
-        // SQL-запрос для поиска пользователя с указанным именем.
-        // Знак вопроса обозначает место, куда будет передано значение username.
-        String sql =
-                "SELECT * FROM users WHERE username = ?";
-
-        // Открываем соединение с базой данных и подготавливаем SQL-запрос.
-        // Конструкция try-with-resources автоматически закрывает используемые ресурсы.
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Передаём имя пользователя в первый параметр SQL-запроса.
-            statement.setString(1, username);
-
-            // Выполняем запрос и получаем результат поиска из базы данных.
-            ResultSet rs = statement.executeQuery();
-
-            // Проверяем, существует ли запись с указанным именем пользователя.
-            if (rs.next()) {
-
-                // Если пользователь найден, создаём объект User
-                // и заполняем его данными из соответствующей строки таблицы.
-                return new User(
-                        rs.getInt("id"),
-                        rs.getString("username"),
-                        rs.getString("password_hash"),
-                        rs.getString("salt"),
-                        rs.getString("role")
-                );
+    public User findByUsername(Connection c, String username) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("SELECT * FROM users WHERE username = ?")) {
+            st.setString(1, username);
+            try (ResultSet rs = st.executeQuery()) {
+                return rs.next() ? mapUser(rs) : null;
             }
-
-        } catch (SQLException e) {
-            // Выводим информацию об ошибке, если не удалось выполнить запрос.
-            e.printStackTrace();
         }
-
-        // Возвращаем null, если пользователь не найден
-        // или во время обращения к базе данных произошла ошибка.
-        return null;
     }
 
-    // Создаёт новую учётную запись и сохраняет её в таблице users.
-    // В качестве параметра получает объект User со всеми необходимыми данными.
-    public boolean create(User user) {
-
-        // SQL-запрос для добавления новой записи в таблицу users.
-        // Сохраняются имя пользователя, хеш пароля, соль и роль.
-        String sql = """
-                INSERT INTO users
-                (username, password_hash, salt, role)
-                VALUES (?, ?, ?, ?)
-                """;
-
-        // Открываем соединение с базой данных и подготавливаем запрос на добавление.
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Передаём значения из объекта User в соответствующие параметры запроса.
-            statement.setString(1, user.getUsername());
-            statement.setString(2, user.getPasswordHash());
-            statement.setString(3, user.getSalt());
-            statement.setString(4, user.getRole());
-
-            // Выполняем запрос на добавление пользователя.
-            // Если добавлена хотя бы одна запись, возвращаем true.
-            return statement.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            // Выводим информацию об ошибке, если создать пользователя не удалось.
-            // Например, причиной может быть попытка повторно использовать существующий логин.
-            e.printStackTrace();
-
-            // Сообщаем вызывающему коду, что создать учётную запись не удалось.
-            return false;
+    public User findById(Connection c, int id) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("SELECT * FROM users WHERE id = ?")) {
+            st.setInt(1, id);
+            try (ResultSet rs = st.executeQuery()) {
+                return rs.next() ? mapUser(rs) : null;
+            }
         }
+    }
+
+    // Возвращает id нового пользователя.
+    public int insert(Connection c, User u) throws SQLException {
+        String sql = "INSERT INTO users (username, password_hash, salt, role, passenger_id, blocked) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement st = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            st.setString(1, u.getUsername());
+            st.setString(2, u.getPasswordHash());
+            st.setString(3, u.getSalt());
+            st.setString(4, u.getRole());
+            Rows.setInteger(st, 5, u.getPassengerId());
+            st.setInt(6, u.isBlocked() ? 1 : 0);
+            st.executeUpdate();
+            try (ResultSet keys = st.getGeneratedKeys()) {
+                keys.next();
+                return keys.getInt(1);
+            }
+        }
+    }
+
+    // Список пользователей; query (может быть null или пустым) фильтрует по части логина.
+    public List<User> list(Connection c, String query) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement(
+                "SELECT * FROM users WHERE username LIKE ? ORDER BY username")) {
+            st.setString(1, "%" + (query == null ? "" : query) + "%");
+            try (ResultSet rs = st.executeQuery()) {
+                List<User> users = new ArrayList<>();
+                while (rs.next()) {
+                    users.add(mapUser(rs));
+                }
+                return users;
+            }
+        }
+    }
+
+    static User mapUser(ResultSet rs) throws SQLException {
+        User u = new User();
+        u.setId(rs.getInt("id"));
+        u.setUsername(rs.getString("username"));
+        u.setPasswordHash(rs.getString("password_hash"));
+        u.setSalt(rs.getString("salt"));
+        u.setRole(rs.getString("role"));
+        u.setPassengerId(Rows.getInteger(rs, "passenger_id"));
+        u.setBlocked(rs.getInt("blocked") == 1);
+        return u;
     }
 }

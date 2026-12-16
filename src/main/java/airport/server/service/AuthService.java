@@ -2,6 +2,7 @@
 package airport.server.service;
 
 import airport.server.dao.UserDAO;
+import airport.server.database.DatabaseConnection;
 import airport.common.model.User;
 
 import javax.crypto.SecretKeyFactory;
@@ -88,7 +89,7 @@ public class AuthService {
 
         // Проверяем, существует ли пользователь с таким логином в базе данных.
         // Если запись найдена, регистрация с этим именем запрещается.
-        if (userDAO.findByUsername(username) != null) {
+        if (DatabaseConnection.read(c -> userDAO.findByUsername(c, username)) != null) {
             return false;
         }
 
@@ -102,17 +103,16 @@ public class AuthService {
 
             // Создаём объект нового пользователя.
             // При обычной регистрации ему автоматически назначается роль USER.
-            User user = new User(
-                    0,
-                    username,
-                    hash,
-                    salt,
-                    "USER"
-            );
+            User user = new User();
+            user.setUsername(username);
+            user.setPasswordHash(hash);
+            user.setSalt(salt);
+            user.setRole("PASSENGER");
 
             // Передаём созданный объект в UserDAO для сохранения в базе данных.
             // Возвращаем результат операции добавления пользователя.
-            return userDAO.create(user);
+            DatabaseConnection.inTransaction(c -> userDAO.insert(c, user));
+            return true;
 
         } catch (Exception e) {
 
@@ -131,7 +131,7 @@ public class AuthService {
             String password) {
 
         // Ищем пользователя в базе данных по указанному логину.
-        User user = userDAO.findByUsername(username);
+        User user = DatabaseConnection.read(c -> userDAO.findByUsername(c, username));
 
         // Если пользователь не найден, прекращаем проверку и возвращаем null.
         if (user == null) {
@@ -172,7 +172,7 @@ public class AuthService {
 
         // Проверяем, существует ли уже пользователь с логином admin.
         // Если он существует, повторно создавать его не требуется.
-        if (userDAO.findByUsername("admin") != null) {
+        if (DatabaseConnection.read(c -> userDAO.findByUsername(c, "admin")) != null) {
             return true;
         }
 
@@ -186,16 +186,15 @@ public class AuthService {
 
             // Создаём объект администратора с соответствующими данными.
             // В отличие от обычной регистрации, здесь назначается роль ADMIN.
-            User admin = new User(
-                    0,
-                    "admin",
-                    hash,
-                    salt,
-                    "ADMIN"
-            );
+            User admin = new User();
+            admin.setUsername("admin");
+            admin.setPasswordHash(hash);
+            admin.setSalt(salt);
+            admin.setRole("ADMIN");
 
             // Сохраняем первоначальную учётную запись администратора в базе данных.
-            return userDAO.create(admin);
+            DatabaseConnection.inTransaction(c -> userDAO.insert(c, admin));
+            return true;
 
         } catch (Exception e) {
 

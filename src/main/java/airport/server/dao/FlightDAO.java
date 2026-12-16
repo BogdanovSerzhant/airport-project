@@ -1,305 +1,123 @@
-
 package airport.server.dao;
 
-import airport.server.database.DatabaseConnection;
 import airport.common.model.Flight;
 
 import java.sql.*;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-// Класс FlightDAO отвечает за взаимодействие с таблицей flights.
-// Содержит методы для получения, поиска, добавления, изменения и удаления авиарейсов,
-// а также подсчитывает их общее количество.
+// Доступ к таблице flights. Соединением управляет вызывающий код.
 public class FlightDAO {
 
-    // Получает список всех авиарейсов из базы данных.
-    // Результаты сортируются по времени вылета.
-    public List<Flight> getAll() {
+    private static final String COLUMNS = """
+            flight_number = ?, airline = ?, departure_city = ?, arrival_city = ?,
+            departure_airport = ?, arrival_airport = ?, departure_time = ?, arrival_time = ?,
+            estimated_departure = ?, status = ?, delay_reason = ?, actual_departure = ?,
+            actual_arrival = ?, gate = ?, desk_from = ?, desk_to = ?, baggage_belt = ?,
+            aircraft_type_id = ?
+            """;
 
-        // Создаём список для хранения полученных авиарейсов.
-        List<Flight> flights = new ArrayList<>();
-
-        // SQL-запрос получает все рейсы и сортирует их по времени вылета.
-        String sql = "SELECT * FROM flights ORDER BY departure_time";
-
-        // Открываем соединение с базой данных и выполняем SQL-запрос.
-        // try-with-resources автоматически закрывает использованные ресурсы.
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql);
-             ResultSet rs = statement.executeQuery()) {
-
-            // Перебираем найденные записи и преобразуем их в объекты Flight.
-            while (rs.next()) {
-                flights.add(mapFlight(rs));
+    public Flight findById(Connection c, int id) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("SELECT * FROM flights WHERE id = ?")) {
+            st.setInt(1, id);
+            try (ResultSet rs = st.executeQuery()) {
+                return rs.next() ? mapFlight(rs) : null;
             }
-
-        } catch (SQLException e) {
-            // Выводим информацию об ошибке при получении списка рейсов.
-            e.printStackTrace();
         }
-
-        // Возвращаем список загруженных авиарейсов.
-        return flights;
     }
 
-    // Выполняет поиск авиарейсов по номеру, авиакомпании
-    // или городам отправления и прибытия.
-    public List<Flight> search(String query) {
-
-        // Создаём список для хранения результатов поиска.
-        List<Flight> flights = new ArrayList<>();
-
-        // SQL-запрос ищет совпадения сразу по четырём полям таблицы.
-        // Оператор LIKE позволяет находить не только полные совпадения,
-        // но и отдельные части текста.
-        String sql = """
-                SELECT * FROM flights
-                WHERE flight_number LIKE ?
-                OR airline LIKE ?
-                OR departure_city LIKE ?
-                OR arrival_city LIKE ?
-                ORDER BY departure_time
-                """;
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Добавляем символы % в начало и конец поискового значения.
-            // Это позволяет находить совпадения внутри текста.
-            String value = "%" + query + "%";
-
-            // Передаём поисковое значение во все четыре параметра запроса.
-            for (int i = 1; i <= 4; i++) {
-                statement.setString(i, value);
+    // Возвращает id нового рейса.
+    public int insert(Connection c, Flight f) throws SQLException {
+        String sql = "INSERT INTO flights (flight_number, airline, departure_city, arrival_city, "
+                + "departure_airport, arrival_airport, departure_time, arrival_time, "
+                + "estimated_departure, status, delay_reason, actual_departure, actual_arrival, "
+                + "gate, desk_from, desk_to, baggage_belt, aircraft_type_id) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement st = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            fill(st, f);
+            st.executeUpdate();
+            try (ResultSet keys = st.getGeneratedKeys()) {
+                keys.next();
+                return keys.getInt(1);
             }
+        }
+    }
 
-            // Выполняем поиск и получаем найденные записи.
-            ResultSet rs = statement.executeQuery();
+    public void update(Connection c, Flight f) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("UPDATE flights SET " + COLUMNS + " WHERE id = ?")) {
+            fill(st, f);
+            st.setInt(19, f.getId());
+            st.executeUpdate();
+        }
+    }
 
-            // Преобразуем каждую найденную запись в объект Flight.
-            while (rs.next()) {
-                flights.add(mapFlight(rs));
+    public void delete(Connection c, int id) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("DELETE FROM flights WHERE id = ?")) {
+            st.setInt(1, id);
+            st.executeUpdate();
+        }
+    }
+
+    // Рейсы с плановым вылетом в интервале дат [from, to] включительно.
+    public List<Flight> findByDateRange(Connection c, LocalDate from, LocalDate to) throws SQLException {
+        String sql = "SELECT * FROM flights WHERE departure_time >= ? AND departure_time < ? "
+                + "ORDER BY departure_time";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            st.setString(1, from + "T00:00");
+            st.setString(2, to.plusDays(1) + "T00:00");
+            try (ResultSet rs = st.executeQuery()) {
+                List<Flight> flights = new ArrayList<>();
+                while (rs.next()) {
+                    flights.add(mapFlight(rs));
+                }
+                return flights;
             }
-
-        } catch (SQLException e) {
-            // Выводим ошибку, если выполнить поисковый запрос не удалось.
-            e.printStackTrace();
-        }
-
-        // Возвращаем список найденных авиарейсов.
-        return flights;
-    }
-
-    // Добавляет новый авиарейс в таблицу flights.
-    public boolean add(Flight flight) {
-
-        // SQL-запрос для добавления нового рейса.
-        // Знаки вопроса обозначают параметры, значения которых передаются отдельно.
-        String sql = """
-                INSERT INTO flights (
-                    flight_number, airline,
-                    departure_city, arrival_city,
-                    departure_airport, arrival_airport,
-                    departure_time, arrival_time,
-                    status, gate, aircraft, total_seats
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Заполняем параметры запроса данными объекта Flight.
-            // Для этого используется отдельный вспомогательный метод fillStatement().
-            fillStatement(statement, flight);
-
-            // Выполняем добавление и проверяем количество изменённых строк.
-            // Если добавлена хотя бы одна запись, возвращаем true.
-            return statement.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            // Выводим ошибку при невозможности добавить новый авиарейс.
-            e.printStackTrace();
-            return false;
         }
     }
 
-    // Обновляет информацию о существующем авиарейсе.
-    // Запись определяется по уникальному идентификатору id.
-    public boolean update(Flight flight) {
-
-        // SQL-запрос изменяет основные характеристики выбранного рейса.
-        // Условие WHERE id = ? определяет, какую именно запись необходимо обновить.
-        String sql = """
-                UPDATE flights SET
-                    flight_number = ?,
-                    airline = ?,
-                    departure_city = ?,
-                    arrival_city = ?,
-                    departure_airport = ?,
-                    arrival_airport = ?,
-                    departure_time = ?,
-                    arrival_time = ?,
-                    status = ?,
-                    gate = ?,
-                    aircraft = ?,
-                    total_seats = ?
-                WHERE id = ?
-                """;
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Заполняем первые 12 параметров новыми данными авиарейса.
-            fillStatement(statement, flight);
-
-            // В тринадцатый параметр передаём ID изменяемого рейса.
-            statement.setInt(13, flight.getId());
-
-            // Выполняем обновление и проверяем его результат.
-            return statement.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            // Обрабатываем возможную ошибку при изменении данных рейса.
-            e.printStackTrace();
-            return false;
-        }
+    static Flight mapFlight(ResultSet rs) throws SQLException {
+        Flight f = new Flight();
+        f.setId(rs.getInt("id"));
+        f.setFlightNumber(rs.getString("flight_number"));
+        f.setAirline(rs.getString("airline"));
+        f.setDepartureCity(rs.getString("departure_city"));
+        f.setArrivalCity(rs.getString("arrival_city"));
+        f.setDepartureAirport(rs.getString("departure_airport"));
+        f.setArrivalAirport(rs.getString("arrival_airport"));
+        f.setDepartureTime(rs.getString("departure_time"));
+        f.setArrivalTime(rs.getString("arrival_time"));
+        f.setEstimatedDeparture(rs.getString("estimated_departure"));
+        f.setStatus(rs.getString("status"));
+        f.setDelayReason(rs.getString("delay_reason"));
+        f.setActualDeparture(rs.getString("actual_departure"));
+        f.setActualArrival(rs.getString("actual_arrival"));
+        f.setGate(rs.getString("gate"));
+        f.setDeskFrom(Rows.getInteger(rs, "desk_from"));
+        f.setDeskTo(Rows.getInteger(rs, "desk_to"));
+        f.setBaggageBelt(Rows.getInteger(rs, "baggage_belt"));
+        f.setAircraftTypeId(rs.getInt("aircraft_type_id"));
+        return f;
     }
 
-    // Удаляет авиарейс из базы данных по его идентификатору.
-    public boolean delete(int id) {
-
-        // SQL-запрос удаляет запись из таблицы flights с указанным ID.
-        String sql = "DELETE FROM flights WHERE id = ?";
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Указываем идентификатор рейса, который необходимо удалить.
-            statement.setInt(1, id);
-
-            // Выполняем удаление и проверяем, была ли удалена запись.
-            return statement.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            // Ошибка может возникнуть, например, если с рейсом связаны бронирования.
-            // В таком случае ограничения внешнего ключа могут запретить удаление.
-            e.printStackTrace();
-            return false;
-        }
-    }
-
-    // Подсчитывает общее количество авиарейсов в базе данных.
-    public int count() {
-
-        // COUNT(*) возвращает количество всех записей в таблице flights.
-        String sql = "SELECT COUNT(*) FROM flights";
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             Statement statement =
-                     connection.createStatement();
-             ResultSet rs = statement.executeQuery(sql)) {
-
-            // Получаем результат подсчёта из первой строки результата запроса.
-            if (rs.next()) {
-                return rs.getInt(1);
-            }
-
-        } catch (SQLException e) {
-            // Выводим ошибку, если подсчитать количество рейсов не удалось.
-            e.printStackTrace();
-        }
-
-        // Возвращаем 0, если результат получить не удалось.
-        return 0;
-    }
-
-    // Находит авиарейс по его уникальному идентификатору.
-    public Flight findById(int id) {
-
-        // SQL-запрос выбирает запись из таблицы flights по указанному ID.
-        String sql = "SELECT * FROM flights WHERE id = ?";
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Передаём идентификатор искомого авиарейса.
-            statement.setInt(1, id);
-
-            // Выполняем запрос и получаем результат.
-            ResultSet rs = statement.executeQuery();
-
-            // Если запись найдена, преобразуем её в объект Flight.
-            if (rs.next()) {
-                return mapFlight(rs);
-            }
-
-        } catch (SQLException e) {
-            // Выводим ошибку при поиске авиарейса.
-            e.printStackTrace();
-        }
-
-        // Возвращаем null, если запись не найдена или произошла ошибка.
-        return null;
-    }
-
-    // Преобразует строку результата SQL-запроса в объект Flight.
-    // Значения столбцов таблицы записываются в соответствующие поля модели.
-    private Flight mapFlight(ResultSet rs)
-            throws SQLException {
-
-        // Считываем данные из текущей строки результата запроса.
-        // Затем передаём их конструктору, который создаёт объект Flight.
-        return new Flight(
-                rs.getInt("id"),
-                rs.getString("flight_number"),
-                rs.getString("airline"),
-                rs.getString("departure_city"),
-                rs.getString("arrival_city"),
-                rs.getString("departure_airport"),
-                rs.getString("arrival_airport"),
-                rs.getString("departure_time"),
-                rs.getString("arrival_time"),
-                rs.getString("status"),
-                rs.getString("gate"),
-                rs.getString("aircraft"),
-                rs.getInt("total_seats")
-        );
-    }
-
-    // Заполняет параметры PreparedStatement данными объекта Flight.
-    // Метод используется при добавлении и обновлении авиарейсов,
-    // чтобы не дублировать одинаковый код в двух методах.
-    private void fillStatement(
-            PreparedStatement statement,
-            Flight f) throws SQLException {
-
-        // Передаём значения полей объекта Flight в соответствующие параметры SQL-запроса.
-        statement.setString(1, f.getFlightNumber());
-        statement.setString(2, f.getAirline());
-        statement.setString(3, f.getDepartureCity());
-        statement.setString(4, f.getArrivalCity());
-        statement.setString(5, f.getDepartureAirport());
-        statement.setString(6, f.getArrivalAirport());
-        statement.setString(7, f.getDepartureTime());
-        statement.setString(8, f.getArrivalTime());
-        statement.setString(9, f.getStatus());
-        statement.setString(10, f.getGate());
-        statement.setString(11, f.getAircraft());
-        statement.setInt(12, f.getTotalSeats());
+    private static void fill(PreparedStatement st, Flight f) throws SQLException {
+        st.setString(1, f.getFlightNumber());
+        st.setString(2, f.getAirline());
+        st.setString(3, f.getDepartureCity());
+        st.setString(4, f.getArrivalCity());
+        st.setString(5, f.getDepartureAirport());
+        st.setString(6, f.getArrivalAirport());
+        st.setString(7, f.getDepartureTime());
+        st.setString(8, f.getArrivalTime());
+        st.setString(9, f.getEstimatedDeparture());
+        st.setString(10, f.getStatus());
+        st.setString(11, f.getDelayReason());
+        st.setString(12, f.getActualDeparture());
+        st.setString(13, f.getActualArrival());
+        st.setString(14, f.getGate());
+        Rows.setInteger(st, 15, f.getDeskFrom());
+        Rows.setInteger(st, 16, f.getDeskTo());
+        Rows.setInteger(st, 17, f.getBaggageBelt());
+        st.setInt(18, f.getAircraftTypeId());
     }
 }

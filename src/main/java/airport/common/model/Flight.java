@@ -1,183 +1,179 @@
-
 package airport.common.model;
 
-// Класс Flight представляет модель авиарейса.
-// Он хранит основную информацию о рейсе: маршрут, авиакомпанию,
-// время вылета и прилёта, статус, номер выхода и количество мест.
 public class Flight {
 
-    // Уникальный идентификатор рейса в базе данных.
     private int id;
-
-    // Номер рейса, присвоенный авиакомпанией.
     private String flightNumber;
-
-    // Название авиакомпании, выполняющей данный рейс.
     private String airline;
-
-    // Город, из которого отправляется самолёт.
     private String departureCity;
-
-    // Город, в который прибывает самолёт.
     private String arrivalCity;
-
-    // Название аэропорта, из которого осуществляется вылет.
     private String departureAirport;
-
-    // Название аэропорта, в который осуществляется прилёт.
     private String arrivalAirport;
-
-    // Дата и время запланированного вылета.
     private String departureTime;
-
-    // Дата и время запланированного прибытия.
     private String arrivalTime;
-
-    // Текущий статус рейса, например «Запланирован», «Задержан» или «Отменён».
+    private String estimatedDeparture;
     private String status;
-
-    // Номер выхода на посадку, через который пассажиры проходят в самолёт.
+    private String delayReason;
+    private String actualDeparture;
+    private String actualArrival;
     private String gate;
+    private Integer deskFrom;
+    private Integer deskTo;
+    private Integer baggageBelt;
+    private int aircraftTypeId;
 
-    // Модель или название воздушного судна, выполняющего рейс.
-    private String aircraft;
-
-    // Общее количество пассажирских мест в самолёте.
-    private int totalSeats;
-
-    // Пустой конструктор для создания объекта рейса без первоначального заполнения полей.
     public Flight() {
     }
 
-    // Конструктор для создания объекта рейса с одновременной передачей всех его характеристик.
-    public Flight(int id, String flightNumber,
-                  String airline,
-                  String departureCity,
-                  String arrivalCity,
-                  String departureAirport,
-                  String arrivalAirport,
-                  String departureTime,
-                  String arrivalTime,
-                  String status,
-                  String gate,
-                  String aircraft,
-                  int totalSeats) {
-
-        // Сохраняем уникальный идентификатор рейса.
-        this.id = id;
-
-        // Устанавливаем номер рейса.
-        this.flightNumber = flightNumber;
-
-        // Указываем авиакомпанию, выполняющую рейс.
-        this.airline = airline;
-
-        // Сохраняем город отправления.
-        this.departureCity = departureCity;
-
-        // Сохраняем город назначения.
-        this.arrivalCity = arrivalCity;
-
-        // Указываем аэропорт отправления.
-        this.departureAirport = departureAirport;
-
-        // Указываем аэропорт прибытия.
-        this.arrivalAirport = arrivalAirport;
-
-        // Устанавливаем дату и время вылета.
-        this.departureTime = departureTime;
-
-        // Устанавливаем дату и время прибытия.
-        this.arrivalTime = arrivalTime;
-
-        // Сохраняем текущий статус рейса.
-        this.status = status;
-
-        // Указываем номер выхода на посадку.
-        this.gate = gate;
-
-        // Сохраняем информацию о воздушном судне.
-        this.aircraft = aircraft;
-
-        // Устанавливаем общее количество пассажирских мест.
-        this.totalSeats = totalSeats;
+    public int getId() {
+        return id;
     }
 
-    // Возвращает уникальный идентификатор рейса.
-    public int getId() { return id; }
+    public void setId(int id) {
+        this.id = id;
+    }
 
-    // Изменяет идентификатор рейса.
-    public void setId(int id) { this.id = id; }
+    public String getFlightNumber() {
+        return flightNumber;
+    }
 
-    // Возвращает номер рейса.
-    public String getFlightNumber() { return flightNumber; }
+    public void setFlightNumber(String flightNumber) {
+        this.flightNumber = flightNumber;
+    }
 
-    // Устанавливает номер рейса.
-    public void setFlightNumber(String value) { flightNumber = value; }
+    public String getAirline() {
+        return airline;
+    }
 
-    // Возвращает название авиакомпании.
-    public String getAirline() { return airline; }
+    public void setAirline(String airline) {
+        this.airline = airline;
+    }
 
-    // Устанавливает название авиакомпании.
-    public void setAirline(String value) { airline = value; }
+    public String getDepartureCity() {
+        return departureCity;
+    }
 
-    // Возвращает город отправления.
-    public String getDepartureCity() { return departureCity; }
+    public void setDepartureCity(String departureCity) {
+        this.departureCity = departureCity;
+    }
 
-    // Устанавливает город отправления.
-    public void setDepartureCity(String value) { departureCity = value; }
+    public String getArrivalCity() {
+        return arrivalCity;
+    }
 
-    // Возвращает город назначения.
-    public String getArrivalCity() { return arrivalCity; }
+    public void setArrivalCity(String arrivalCity) {
+        this.arrivalCity = arrivalCity;
+    }
 
-    // Устанавливает город назначения.
-    public void setArrivalCity(String value) { arrivalCity = value; }
+    public String getDepartureAirport() {
+        return departureAirport;
+    }
 
-    // Возвращает название аэропорта отправления.
-    public String getDepartureAirport() { return departureAirport; }
+    public void setDepartureAirport(String departureAirport) {
+        this.departureAirport = departureAirport;
+    }
 
-    // Устанавливает аэропорт отправления.
-    public void setDepartureAirport(String value) { departureAirport = value; }
+    public String getArrivalAirport() {
+        return arrivalAirport;
+    }
 
-    // Возвращает название аэропорта прибытия.
-    public String getArrivalAirport() { return arrivalAirport; }
+    public void setArrivalAirport(String arrivalAirport) {
+        this.arrivalAirport = arrivalAirport;
+    }
 
-    // Устанавливает аэропорт прибытия.
-    public void setArrivalAirport(String value) { arrivalAirport = value; }
+    public String getDepartureTime() {
+        return departureTime;
+    }
 
-    // Возвращает дату и время вылета.
-    public String getDepartureTime() { return departureTime; }
+    public void setDepartureTime(String departureTime) {
+        this.departureTime = departureTime;
+    }
 
-    // Устанавливает дату и время вылета.
-    public void setDepartureTime(String value) { departureTime = value; }
+    public String getArrivalTime() {
+        return arrivalTime;
+    }
 
-    // Возвращает дату и время прибытия.
-    public String getArrivalTime() { return arrivalTime; }
+    public void setArrivalTime(String arrivalTime) {
+        this.arrivalTime = arrivalTime;
+    }
 
-    // Устанавливает дату и время прибытия.
-    public void setArrivalTime(String value) { arrivalTime = value; }
+    public String getEstimatedDeparture() {
+        return estimatedDeparture;
+    }
 
-    // Возвращает текущий статус рейса.
-    public String getStatus() { return status; }
+    public void setEstimatedDeparture(String estimatedDeparture) {
+        this.estimatedDeparture = estimatedDeparture;
+    }
 
-    // Изменяет статус рейса.
-    public void setStatus(String value) { status = value; }
+    public String getStatus() {
+        return status;
+    }
 
-    // Возвращает номер выхода на посадку.
-    public String getGate() { return gate; }
+    public void setStatus(String status) {
+        this.status = status;
+    }
 
-    // Устанавливает номер выхода на посадку.
-    public void setGate(String value) { gate = value; }
+    public String getDelayReason() {
+        return delayReason;
+    }
 
-    // Возвращает название или модель воздушного судна.
-    public String getAircraft() { return aircraft; }
+    public void setDelayReason(String delayReason) {
+        this.delayReason = delayReason;
+    }
 
-    // Устанавливает информацию о воздушном судне.
-    public void setAircraft(String value) { aircraft = value; }
+    public String getActualDeparture() {
+        return actualDeparture;
+    }
 
-    // Возвращает общее количество пассажирских мест в самолёте.
-    public int getTotalSeats() { return totalSeats; }
+    public void setActualDeparture(String actualDeparture) {
+        this.actualDeparture = actualDeparture;
+    }
 
-    // Изменяет общее количество пассажирских мест.
-    public void setTotalSeats(int value) { totalSeats = value; }
+    public String getActualArrival() {
+        return actualArrival;
+    }
+
+    public void setActualArrival(String actualArrival) {
+        this.actualArrival = actualArrival;
+    }
+
+    public String getGate() {
+        return gate;
+    }
+
+    public void setGate(String gate) {
+        this.gate = gate;
+    }
+
+    public Integer getDeskFrom() {
+        return deskFrom;
+    }
+
+    public void setDeskFrom(Integer deskFrom) {
+        this.deskFrom = deskFrom;
+    }
+
+    public Integer getDeskTo() {
+        return deskTo;
+    }
+
+    public void setDeskTo(Integer deskTo) {
+        this.deskTo = deskTo;
+    }
+
+    public Integer getBaggageBelt() {
+        return baggageBelt;
+    }
+
+    public void setBaggageBelt(Integer baggageBelt) {
+        this.baggageBelt = baggageBelt;
+    }
+
+    public int getAircraftTypeId() {
+        return aircraftTypeId;
+    }
+
+    public void setAircraftTypeId(int aircraftTypeId) {
+        this.aircraftTypeId = aircraftTypeId;
+    }
 }

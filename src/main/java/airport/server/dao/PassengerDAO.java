@@ -1,192 +1,100 @@
-
 package airport.server.dao;
 
-import airport.server.database.DatabaseConnection;
 import airport.common.model.Passenger;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
-// Класс PassengerDAO отвечает за взаимодействие с таблицей passengers.
-// Содержит методы для получения, добавления, изменения и удаления сведений о пассажирах,
-// а также подсчёта их общего количества.
+// Доступ к таблице passengers. Соединением управляет вызывающий код.
 public class PassengerDAO {
 
-    // Получает список всех пассажиров из базы данных.
-    // Записи сортируются по фамилии в алфавитном порядке.
-    public List<Passenger> getAll() {
-
-        // Создаём список для хранения полученных данных о пассажирах.
-        List<Passenger> passengers = new ArrayList<>();
-
-        // Запрашиваем все записи из таблицы passengers
-        // и сортируем их по фамилии.
-        String sql = "SELECT * FROM passengers ORDER BY last_name";
-
-        // Открываем соединение с базой данных и выполняем запрос.
-        // try-with-resources автоматически закрывает использованные ресурсы.
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             Statement statement =
-                     connection.createStatement();
-             ResultSet rs = statement.executeQuery(sql)) {
-
-            // Перебираем найденные записи и создаём для каждой объект Passenger.
-            while (rs.next()) {
-
-                // Получаем значения столбцов текущей записи
-                // и передаём их конструктору модели Passenger.
-                passengers.add(new Passenger(
-                        rs.getInt("id"),
-                        rs.getString("first_name"),
-                        rs.getString("last_name"),
-                        rs.getString("passport_number"),
-                        rs.getString("phone"),
-                        rs.getString("email")
-                ));
+    public Passenger findById(Connection c, int id) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("SELECT * FROM passengers WHERE id = ?")) {
+            st.setInt(1, id);
+            try (ResultSet rs = st.executeQuery()) {
+                return rs.next() ? mapPassenger(rs) : null;
             }
-
-        } catch (SQLException e) {
-            // Выводим информацию об ошибке при загрузке списка пассажиров.
-            e.printStackTrace();
-        }
-
-        // Возвращаем список пассажиров.
-        return passengers;
-    }
-
-    // Добавляет нового пассажира в таблицу passengers.
-    public boolean add(Passenger p) {
-
-        // SQL-запрос для добавления новой записи.
-        // Идентификатор пассажира создаётся базой данных автоматически.
-        // Знаки вопроса обозначают параметры, значения которых передаются отдельно.
-        String sql = """
-                INSERT INTO passengers
-                (first_name, last_name, passport_number, phone, email)
-                VALUES (?, ?, ?, ?, ?)
-                """;
-
-        // Подготавливаем запрос для безопасной передачи значений.
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Заполняем параметры запроса данными нового пассажира.
-            // Используем вспомогательный метод fill(), чтобы не дублировать код.
-            fill(statement, p);
-
-            // Выполняем добавление и проверяем, была ли создана запись.
-            // Если количество добавленных строк больше нуля, возвращаем true.
-            return statement.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            // Выводим ошибку, если добавить пассажира не удалось.
-            e.printStackTrace();
-            return false;
         }
     }
 
-    // Обновляет сведения о существующем пассажире.
-    // Запись определяется по уникальному идентификатору.
-    public boolean update(Passenger p) {
-
-        // SQL-запрос изменяет основные сведения о пассажире.
-        // Условие WHERE id = ? указывает, какую запись необходимо обновить.
-        String sql = """
-                UPDATE passengers SET
-                first_name = ?,
-                last_name = ?,
-                passport_number = ?,
-                phone = ?,
-                email = ?
-                WHERE id = ?
-                """;
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Заполняем первые пять параметров новыми данными пассажира.
-            fill(statement, p);
-
-            // Передаём ID пассажира, запись которого нужно изменить.
-            statement.setInt(6, p.getId());
-
-            // Выполняем обновление и проверяем результат операции.
-            return statement.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            // Обрабатываем возможную ошибку при изменении данных пассажира.
-            e.printStackTrace();
-            return false;
+    public Passenger findByPassport(Connection c, String passportNumber) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("SELECT * FROM passengers WHERE passport_number = ?")) {
+            st.setString(1, passportNumber);
+            try (ResultSet rs = st.executeQuery()) {
+                return rs.next() ? mapPassenger(rs) : null;
+            }
         }
     }
 
-    // Удаляет пассажира из базы данных по его идентификатору.
-    public boolean delete(int id) {
-
-        // SQL-запрос для удаления записи с указанным идентификатором.
-        String sql = "DELETE FROM passengers WHERE id = ?";
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(sql)) {
-
-            // Указываем ID пассажира, которого необходимо удалить.
-            statement.setInt(1, id);
-
-            // Выполняем удаление и проверяем, была ли изменена хотя бы одна строка.
-            return statement.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            // Ошибка может возникнуть, если с пассажиром связаны бронирования
-            // и ограничения внешних ключей запрещают удаление записи.
-            e.printStackTrace();
-            return false;
+    // Поиск по фамилии, имени или номеру паспорта.
+    public List<Passenger> search(Connection c, String query) throws SQLException {
+        String sql = "SELECT * FROM passengers WHERE last_name LIKE ? OR first_name LIKE ? "
+                + "OR passport_number LIKE ? ORDER BY last_name, first_name";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            String value = "%" + query + "%";
+            for (int i = 1; i <= 3; i++) {
+                st.setString(i, value);
+            }
+            try (ResultSet rs = st.executeQuery()) {
+                List<Passenger> list = new ArrayList<>();
+                while (rs.next()) {
+                    list.add(mapPassenger(rs));
+                }
+                return list;
+            }
         }
     }
 
-    // Подсчитывает общее количество пассажиров в базе данных.
-    public int count() {
-
-        // COUNT(*) возвращает общее количество записей в таблице passengers.
-        String sql = "SELECT COUNT(*) FROM passengers";
-
-        try (Connection connection =
-                     DatabaseConnection.getConnection();
-             Statement statement =
-                     connection.createStatement();
-             ResultSet rs = statement.executeQuery(sql)) {
-
-            // Получаем результат подсчёта из первой строки результата запроса.
-            // Если результат отсутствует, возвращаем ноль.
-            return rs.next() ? rs.getInt(1) : 0;
-
-        } catch (SQLException e) {
-            // При ошибке выводим её описание и возвращаем ноль.
-            e.printStackTrace();
-            return 0;
+    // Возвращает id нового пассажира.
+    public int insert(Connection c, Passenger p) throws SQLException {
+        String sql = "INSERT INTO passengers (first_name, last_name, passport_number, phone, email, anonymized) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement st = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            fill(st, p);
+            st.executeUpdate();
+            try (ResultSet keys = st.getGeneratedKeys()) {
+                keys.next();
+                return keys.getInt(1);
+            }
         }
     }
 
-    // Заполняет параметры PreparedStatement данными объекта Passenger.
-    // Метод используется при добавлении и обновлении сведений о пассажирах.
-    // Позволяет не повторять одинаковые операции передачи данных в SQL-запрос.
-    private void fill(
-            PreparedStatement statement,
-            Passenger p) throws SQLException {
+    public void update(Connection c, Passenger p) throws SQLException {
+        String sql = "UPDATE passengers SET first_name = ?, last_name = ?, passport_number = ?, "
+                + "phone = ?, email = ?, anonymized = ? WHERE id = ?";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            fill(st, p);
+            st.setInt(7, p.getId());
+            st.executeUpdate();
+        }
+    }
 
-        // Передаём значения полей объекта Passenger
-        // в соответствующие параметры SQL-запроса.
-        statement.setString(1, p.getFirstName());
-        statement.setString(2, p.getLastName());
-        statement.setString(3, p.getPassportNumber());
-        statement.setString(4, p.getPhone());
-        statement.setString(5, p.getEmail());
+    public void delete(Connection c, int id) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("DELETE FROM passengers WHERE id = ?")) {
+            st.setInt(1, id);
+            st.executeUpdate();
+        }
+    }
+
+    static Passenger mapPassenger(ResultSet rs) throws SQLException {
+        Passenger p = new Passenger();
+        p.setId(rs.getInt("id"));
+        p.setFirstName(rs.getString("first_name"));
+        p.setLastName(rs.getString("last_name"));
+        p.setPassportNumber(rs.getString("passport_number"));
+        p.setPhone(rs.getString("phone"));
+        p.setEmail(rs.getString("email"));
+        p.setAnonymized(rs.getInt("anonymized") == 1);
+        return p;
+    }
+
+    private static void fill(PreparedStatement st, Passenger p) throws SQLException {
+        st.setString(1, p.getFirstName());
+        st.setString(2, p.getLastName());
+        st.setString(3, p.getPassportNumber());
+        st.setString(4, p.getPhone());
+        st.setString(5, p.getEmail());
+        st.setInt(6, p.isAnonymized() ? 1 : 0);
     }
 }
