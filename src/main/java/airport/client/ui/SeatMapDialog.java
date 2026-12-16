@@ -147,12 +147,8 @@ public class SeatMapDialog extends JDialog {
     }
 
     private JToggleButton seatButton(SeatDto seat) {
-        JToggleButton b = new JToggleButton(seat.letter());
-        b.setPreferredSize(new Dimension(44, 28));
-        b.setMargin(new Insets(0, 0, 0, 0));
-        b.setOpaque(true);
-        b.setContentAreaFilled(false);
-        b.setFocusPainted(false);
+        JToggleButton b = new SeatButton(seat.letter());
+        b.setBorder(BorderFactory.createLineBorder(Color.GRAY));
         b.setToolTipText(tooltip(seat));
         if (seat.exitRow()) {
             b.setBorder(BorderFactory.createLineBorder(new Color(230, 120, 0), 2));
@@ -210,5 +206,36 @@ public class SeatMapDialog extends JDialog {
                 b.setBackground("BUSINESS".equals(seat.cabinClass()) ? FREE_BUSINESS : FREE_ECONOMY);
             }
         });
+    }
+
+    // Место рисуется вручную: цвет фона не зависит от системного look-and-feel (Windows, macOS, Flat).
+    private static class SeatButton extends JToggleButton {
+        SeatButton(String text) {
+            super(text);
+            setFocusPainted(false);
+            setContentAreaFilled(false);
+            setOpaque(false);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(44, 28);
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            g.setColor(getBackground());
+            g.fillRect(0, 0, getWidth(), getHeight());
+            g.setColor(isEnabled() ? Color.BLACK : Color.GRAY);
+            java.awt.FontMetrics fm = g.getFontMetrics(getFont());
+            g.setFont(getFont());
+            g.drawString(getText(), (getWidth() - fm.stringWidth(getText())) / 2,
+                    (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
+        }
     }
 }

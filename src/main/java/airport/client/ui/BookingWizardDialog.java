@@ -55,6 +55,7 @@ public class BookingWizardDialog extends JDialog {
     private final JList<Passenger> passengerList = new JList<>(passengerModel);
     private final JTextField passengerQuery = new JTextField(20);
     private final JButton passengerSearchButton = new JButton("Найти");
+    private final JButton newButton = new JButton("Новый пассажир");
     private final JPanel farePanel = new JPanel(new GridLayout(0, 1, 0, 6));
     private final ButtonGroup fareGroup = new ButtonGroup();
     private final JLabel seatLabel = new JLabel("Место не выбрано");
@@ -157,7 +158,6 @@ public class BookingWizardDialog extends JDialog {
         top.add(new JLabel("Фамилия или паспорт:"));
         top.add(passengerQuery);
         top.add(passengerSearchButton);
-        JButton newButton = new JButton("Новый пассажир");
         top.add(newButton);
         p.add(top, BorderLayout.NORTH);
         passengerList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -229,13 +229,17 @@ public class BookingWizardDialog extends JDialog {
         PassengerRequest req = new PassengerRequest(first.getText().trim(), last.getText().trim(),
                 passport.getText().trim(), phone.getText().trim(), email.getText().trim());
         nextButton.setEnabled(false);
+        newButton.setEnabled(false);
         UiAsync.run(this,
                 () -> ApiClient.get().post("/api/passengers", req, Passenger.class),
                 p -> {
                     passengerModel.addElement(p);
                     passengerList.setSelectedIndex(passengerModel.size() - 1);
                 },
-                this::updateButtons);
+                () -> {
+                    newButton.setEnabled(true);
+                    updateButtons();
+                });
     }
 
     private void showFares(FlightDetails d) {
