@@ -1,6 +1,7 @@
 package airport.server;
 
 import airport.server.database.DatabaseConnection;
+import airport.server.database.SeedData;
 import airport.server.http.Routes;
 import com.sun.net.httpserver.HttpServer;
 
@@ -16,6 +17,7 @@ public class ServerMain {
             }
         }
         DatabaseConnection.initializeDatabase();
+        SeedData.ensureDemoData();
         System.out.println("База данных готова");
 
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);

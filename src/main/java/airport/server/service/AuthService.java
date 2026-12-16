@@ -1,14 +1,25 @@
 
 package airport.server.service;
 
+import airport.common.dto.LoginResponse;
+import airport.common.dto.RegisterRequest;
+import airport.common.dto.RegisterResponse;
+import airport.common.model.Passenger;
+import airport.common.model.User;
+import airport.server.dao.BookingDAO;
+import airport.server.dao.PassengerDAO;
 import airport.server.dao.UserDAO;
 import airport.server.database.DatabaseConnection;
-import airport.common.model.User;
+import airport.server.http.ApiException;
+import airport.server.http.Session;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 // Класс AuthService отвечает за авторизацию и регистрацию пользователей.
 // Также он обеспечивает безопасное хранение паролей и создание администратора.
@@ -16,6 +27,11 @@ public class AuthService {
 
     // Создаём объект UserDAO для поиска пользователей и сохранения их в базе данных.
     private final UserDAO userDAO = new UserDAO();
+    private final PassengerDAO passengerDAO = new PassengerDAO();
+    private final BookingDAO bookingDAO = new BookingDAO();
+
+    // Активные сеансы: токен -> сеанс.
+    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
 
     // Количество повторений криптографической операции при формировании хеша пароля.
     // Чем больше повторений, тем сложнее подобрать пароль методом перебора.
@@ -74,135 +90,142 @@ public class AuthService {
         return Base64.getEncoder().encodeToString(hash);
     }
 
-    // Регистрирует нового пользователя в системе.
-    // Получает логин и пароль, проверяет их и сохраняет учётную запись в базе данных.
-    public boolean register(
-            String username,
-            String password) {
-
-        // Проверяем, что логин и пароль переданы и не содержат недопустимых значений.
-        // Также устанавливаем минимальную длину пароля — 8 символов.
-        if (username == null || password == null ||
-                username.isBlank() || password.length() < 8) {
-            return false;
-        }
-
-        // Проверяем, существует ли пользователь с таким логином в базе данных.
-        // Если запись найдена, регистрация с этим именем запрещается.
-        if (DatabaseConnection.read(c -> userDAO.findByUsername(c, username)) != null) {
-            return false;
-        }
-
+    // Создаёт объект пользователя с хешем пароля (id и привязка к пассажиру задаются вызывающим кодом).
+    public User newUser(String username, String password, String role, Integer passengerId) {
         try {
-
-            // Генерируем индивидуальную случайную соль для нового пользователя.
             String salt = generateSalt();
-
-            // Формируем хеш пароля с использованием созданной соли.
-            String hash = hashPassword(password, salt);
-
-            // Создаём объект нового пользователя.
-            // При обычной регистрации ему автоматически назначается роль USER.
             User user = new User();
             user.setUsername(username);
-            user.setPasswordHash(hash);
             user.setSalt(salt);
-            user.setRole("PASSENGER");
-
-            // Передаём созданный объект в UserDAO для сохранения в базе данных.
-            // Возвращаем результат операции добавления пользователя.
-            DatabaseConnection.inTransaction(c -> userDAO.insert(c, user));
-            return true;
-
+            user.setPasswordHash(hashPassword(password, salt));
+            user.setRole(role);
+            user.setPassengerId(passengerId);
+            return user;
         } catch (Exception e) {
-
-            // Выводим информацию об ошибке, если регистрация завершилась неудачно.
-            e.printStackTrace();
-
-            // Сообщаем, что создать учётную запись не удалось.
-            return false;
+            throw new IllegalStateException("Не удалось сформировать хеш пароля", e);
         }
     }
 
-    // Выполняет вход пользователя в систему.
-    // Проверяет существование учётной записи и правильность введённого пароля.
-    public User login(
-            String username,
-            String password) {
-
-        // Ищем пользователя в базе данных по указанному логину.
+    // Выполняет вход: 401 при неверной паре логин/пароль, 403 для заблокированной записи.
+    public LoginResponse login(String username, String password) {
+        if (username == null || password == null) {
+            throw new ApiException(401, "Неверный логин или пароль");
+        }
         User user = DatabaseConnection.read(c -> userDAO.findByUsername(c, username));
-
-        // Если пользователь не найден, прекращаем проверку и возвращаем null.
-        if (user == null) {
-            return null;
+        if (user == null || !passwordMatches(user, password)) {
+            throw new ApiException(401, "Неверный логин или пароль");
         }
-
-        try {
-
-            // Повторно формируем хеш введённого пароля.
-            // Используем соль, которая была сохранена при регистрации пользователя.
-            String hash = hashPassword(
-                    password,
-                    user.getSalt()
-            );
-
-            // Сравниваем полученный хеш с хешем, сохранённым в базе данных.
-            // Если значения совпадают, пароль введён правильно.
-            if (hash.equals(user.getPasswordHash())) {
-
-                // Возвращаем объект пользователя после успешной авторизации.
-                return user;
-            }
-
-        } catch (Exception e) {
-
-            // Выводим информацию об ошибке во время проверки пароля.
-            e.printStackTrace();
+        if (user.isBlocked()) {
+            throw new ApiException(403, "Учётная запись заблокирована");
         }
-
-        // Возвращаем null, если пароль оказался неправильным
-        // или во время проверки произошла ошибка.
-        return null;
+        return openSession(user);
     }
 
-    // Создаёт первоначальную учётную запись администратора системы.
-    // Метод вызывается при запуске программы для обеспечения доступа администратора.
-    public boolean createInitialAdmin() {
-
-        // Проверяем, существует ли уже пользователь с логином admin.
-        // Если он существует, повторно создавать его не требуется.
-        if (DatabaseConnection.read(c -> userDAO.findByUsername(c, "admin")) != null) {
-            return true;
-        }
-
+    private boolean passwordMatches(User user, String password) {
         try {
-
-            // Генерируем случайную соль для учётной записи администратора.
-            String salt = generateSalt();
-
-            // Формируем хеш первоначального пароля администратора с использованием соли.
-            String hash = hashPassword("admin123", salt);
-
-            // Создаём объект администратора с соответствующими данными.
-            // В отличие от обычной регистрации, здесь назначается роль ADMIN.
-            User admin = new User();
-            admin.setUsername("admin");
-            admin.setPasswordHash(hash);
-            admin.setSalt(salt);
-            admin.setRole("ADMIN");
-
-            // Сохраняем первоначальную учётную запись администратора в базе данных.
-            DatabaseConnection.inTransaction(c -> userDAO.insert(c, admin));
-            return true;
-
+            return hashPassword(password, user.getSalt()).equals(user.getPasswordHash());
         } catch (Exception e) {
-
-            // Выводим информацию об ошибке при создании администратора.
-            e.printStackTrace();
-
-            // Возвращаем false, если создать учётную запись не удалось.
             return false;
         }
+    }
+
+    private LoginResponse openSession(User user) {
+        String token = UUID.randomUUID().toString();
+        sessions.put(token, new Session(user.getId(), user.getUsername(), user.getRole(), user.getPassengerId()));
+        return new LoginResponse(token, user.getId(), user.getUsername(), user.getRole(), user.getPassengerId());
+    }
+
+    // Регистрация пассажира: новая запись или привязка к существующему по паспорту и фамилии.
+    public RegisterResponse register(RegisterRequest req) {
+        String username = trim(req.username());
+        String password = req.password();
+        String firstName = trim(req.firstName());
+        String lastName = trim(req.lastName());
+        String passport = trim(req.passport());
+        if (username.isEmpty()) {
+            throw new IllegalArgumentException("Введите логин");
+        }
+        if (password == null || password.length() < 8) {
+            throw new IllegalArgumentException("Пароль должен быть не короче 8 символов");
+        }
+        if (firstName.isEmpty() || lastName.isEmpty() || passport.isEmpty()) {
+            throw new IllegalArgumentException("Заполните имя, фамилию и паспорт");
+        }
+        String phone = trim(req.phone());
+        String email = trim(req.email());
+
+        String message = DatabaseConnection.inTransaction(c -> {
+            if (userDAO.findByUsername(c, username) != null) {
+                throw new ApiException(409, "Логин занят");
+            }
+            Passenger p = passengerDAO.findByPassport(c, passport);
+            if (p == null) {
+                Passenger created = new Passenger();
+                created.setFirstName(firstName);
+                created.setLastName(lastName);
+                created.setPassportNumber(passport);
+                created.setPhone(phone.isEmpty() ? null : phone);
+                created.setEmail(email.isEmpty() ? null : email);
+                int passengerId = passengerDAO.insert(c, created);
+                userDAO.insert(c, newUser(username, password, "PASSENGER", passengerId));
+                return "Регистрация завершена";
+            }
+            if (!isLinkable(c, p, lastName)) {
+                throw new ApiException(409, "Пассажир с таким паспортом уже зарегистрирован. "
+                        + "Обратитесь к сотруднику аэропорта");
+            }
+            userDAO.insert(c, newUser(username, password, "PASSENGER", p.getId()));
+            // TODO Task 20: заменить прямое обновление вызовом PassengerService.update (правила 6.15).
+            boolean changed = false;
+            if (!firstName.equals(p.getFirstName())) {
+                p.setFirstName(firstName);
+                changed = true;
+            }
+            if (!phone.isEmpty() && !phone.equals(p.getPhone())) {
+                p.setPhone(phone);
+                changed = true;
+            }
+            if (!email.isEmpty() && !email.equals(p.getEmail())) {
+                p.setEmail(email);
+                changed = true;
+            }
+            if (changed) {
+                passengerDAO.update(c, p);
+            }
+            return "Мы нашли ваши поездки (" + bookingDAO.countByPassenger(c, p.getId()) + " броней)";
+        });
+        return new RegisterResponse(message, login(username, password));
+    }
+
+    private boolean isLinkable(java.sql.Connection c, Passenger p, String lastName) throws java.sql.SQLException {
+        if (p.isAnonymized() || !lastName.equalsIgnoreCase(p.getLastName().trim())) {
+            return false;
+        }
+        try (java.sql.PreparedStatement st = c.prepareStatement(
+                "SELECT 1 FROM users WHERE passenger_id = ?")) {
+            st.setInt(1, p.getId());
+            try (java.sql.ResultSet rs = st.executeQuery()) {
+                return !rs.next();
+            }
+        }
+    }
+
+    private static String trim(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    public void logout(String token) {
+        if (token != null) {
+            sessions.remove(token);
+        }
+    }
+
+    public Session session(String token) {
+        return token == null ? null : sessions.get(token);
+    }
+
+    // Удаляет все сеансы пользователя (блокировка, смена пароля).
+    public void dropSessions(int userId) {
+        sessions.values().removeIf(s -> s.userId() == userId);
     }
 }

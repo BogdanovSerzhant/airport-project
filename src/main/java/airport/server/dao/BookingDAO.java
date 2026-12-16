@@ -11,6 +11,16 @@ import java.util.List;
 public class BookingDAO {
 
     // Занятые места рейса (отменённые брони не учитываются).
+    public int countByPassenger(Connection c, int passengerId) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("SELECT COUNT(*) FROM bookings WHERE passenger_id = ?")) {
+            st.setInt(1, passengerId);
+            try (ResultSet rs = st.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
     public List<String> getBookedSeats(Connection c, int flightId) throws SQLException {
         String sql = "SELECT seat_number FROM bookings WHERE flight_id = ? "
                 + "AND status <> 'CANCELLED' AND seat_number IS NOT NULL";

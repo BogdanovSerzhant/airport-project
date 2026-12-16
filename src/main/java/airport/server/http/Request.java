@@ -10,7 +10,7 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 
 public class Request {
-    /** Hook for Task 6: maps an Authorization token (or null) to a Session, or null if unknown. */
+    /** Maps an Authorization token to a Session, or null if unknown; set once by Routes.build(). */
     public static Function<String, Session> sessionLookup = token -> null;
 
     private final HttpExchange exchange;
@@ -58,12 +58,18 @@ public class Request {
         }
     }
 
-    public Session optionalUser() {
+    /** Bearer token from the Authorization header, or null. */
+    public String token() {
         String header = exchange.getRequestHeaders().getFirst("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
             return null;
         }
-        return sessionLookup.apply(header.substring("Bearer ".length()).trim());
+        return header.substring("Bearer ".length()).trim();
+    }
+
+    public Session optionalUser() {
+        String token = token();
+        return token == null ? null : sessionLookup.apply(token);
     }
 
     public Session user() {
