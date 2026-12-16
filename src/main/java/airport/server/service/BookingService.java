@@ -219,7 +219,7 @@ public class BookingService {
     }
 
     // Случайный код из алфавита PNR (бронь — 6 символов, посадочный талон — 8).
-    static String generatePnr(int length) {
+    public static String generatePnr(int length) {
         StringBuilder sb = new StringBuilder(length);
         for (int i = 0; i < length; i++) {
             sb.append(PNR_ALPHABET.charAt(RANDOM.nextInt(PNR_ALPHABET.length())));

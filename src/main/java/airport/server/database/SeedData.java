@@ -8,7 +8,14 @@ import airport.common.model.FareType;
 import airport.common.model.Flight;
 import airport.common.model.Passenger;
 import airport.server.Config;
+import airport.common.model.Bag;
+import airport.common.model.Booking;
+import airport.common.model.CheckIn;
+import airport.common.dto.SeatDto;
 import airport.server.dao.AircraftTypeDAO;
+import airport.server.dao.BagDAO;
+import airport.server.dao.BookingDAO;
+import airport.server.dao.CheckInDAO;
 import airport.server.dao.FareDAO;
 import airport.server.dao.FlightDAO;
 import airport.server.dao.PassengerDAO;
@@ -86,6 +93,9 @@ public final class SeedData {
             }
             if (fresh || !createdDays.isEmpty()) {
                 createRandomBookings(c, userDAO, createdDays);
+            }
+            if (fresh) {
+                seedDemoOperations(c, userDAO);
             }
             return null;
         });
@@ -232,6 +242,127 @@ public final class SeedData {
                 }
             }
         }
+    }
+
+    // Живая картина для демо: посадка на B2 763, зарегистрированные на B2 761, бронь Иванова на B2 765.
+    // Брони вставляются через DAO напрямую: BookingService.create не принимает рейсы ближе часа до вылета.
+    private static void seedDemoOperations(Connection c, UserDAO userDAO) throws SQLException {
+        FlightDAO flightDAO = new FlightDAO();
+        BookingDAO bookingDAO = new BookingDAO();
+        CheckInDAO checkInDAO = new CheckInDAO();
+        BagDAO bagDAO = new BagDAO();
+        FareDAO fareDAO = new FareDAO();
+        PassengerDAO passengerDAO = new PassengerDAO();
+        int agentId = userDAO.findByUsername(c, "agent").getId();
+        Random rnd = new Random(763);
+        String now = Times.format(LocalDateTime.now());
+        Flight boarding = null;
+        Flight desks = null;
+        Flight delayed = null;
+        LocalDate today = LocalDate.now();
+        for (Flight f : flightDAO.findByDateRange(c, today, today.plusDays(1))) {
+            switch (f.getFlightNumber()) {
+                case "B2 763" -> boarding = f;
+                case "B2 761" -> desks = f;
+                case "B2 765" -> delayed = f;
+                default -> { }
+            }
+        }
+
+        // Иванов: подтверждённая бронь на рейс с задержкой — онлайн-регистрацию можно показать из «Мои поездки».
+        Passenger ivan = passengerDAO.findByPassport(c, "MP1234567");
+        Session agent = new Session(agentId, "agent", "AGENT", null);
+        new BookingService().create(c, agent, new CreateBookingRequest(delayed.getId(), "ECO_STANDARD", null,
+                ivan.getId()));
+
+        // B2 761: около 20 % броней с местом уже зарегистрированы онлайн — есть кому сдавать багаж.
+        List<Integer> toCheckIn = new ArrayList<>();
+        try (var st = c.prepareStatement("SELECT id FROM bookings WHERE flight_id = ? AND status = 'CONFIRMED' "
+                + "AND seat_number IS NOT NULL ORDER BY id")) {
+            st.setInt(1, desks.getId());
+            try (var rs = st.executeQuery()) {
+                while (rs.next()) {
+                    if (rnd.nextDouble() < 0.2) {
+                        toCheckIn.add(rs.getInt(1));
+                    }
+                }
+            }
+        }
+        for (int id : toCheckIn) {
+            bookingDAO.updateStatus(c, id, "CHECKED_IN", null);
+            insertCheckIn(c, checkInDAO, id, "ONLINE", null, now);
+        }
+
+        // B2 763 (посадка): ~60 % мест забронировано, ~85 % из них зарегистрированы, у ~30 % зарегистрированных
+        // один принятый багаж, ~10 % уже на борту.
+        AircraftType type = new AircraftTypeDAO().findById(c, boarding.getAircraftTypeId());
+        Map<String, Double> price = new HashMap<>();
+        for (FlightFare ff : fareDAO.flightFares(c, boarding.getId())) {
+            price.put(ff.getFareCode(), ff.getPrice());
+        }
+        List<SeatDto> seats = new ArrayList<>(SeatMapService.buildSeats(type));
+        Collections.shuffle(seats, rnd);
+        int count = (int) Math.round(seats.size() * 0.6);
+        List<Integer> passengerIds = new ArrayList<>();
+        for (int i = 1; i <= 120; i++) {
+            passengerIds.add(passengerDAO.findByPassport(c, String.format("TS%07d", i)).getId());
+        }
+        Collections.shuffle(passengerIds, rnd);
+        for (int i = 0; i < count && i < passengerIds.size(); i++) {
+            SeatDto seat = seats.get(i);
+            String fareCode = seat.cabinClass().equals("BUSINESS") ? "BUSINESS"
+                    : rnd.nextDouble() < 0.6 ? "ECO_STANDARD" : "ECO_LIGHT";
+            boolean checkedIn = rnd.nextDouble() < 0.85;
+            boolean boarded = checkedIn && rnd.nextDouble() < 0.12;
+            Booking b = new Booking();
+            do {
+                b.setPnr(BookingService.generatePnr(6));
+            } while (bookingDAO.findByPnr(c, b.getPnr()) != null);
+            b.setPassengerId(passengerIds.get(i));
+            b.setFlightId(boarding.getId());
+            b.setFareCode(fareCode);
+            b.setSeatNumber(seat.number());
+            b.setFarePrice(price.get(fareCode));
+            b.setSeatFee(fareDAO.fareType(c, fareCode).isFreeSeatChoice() ? 0 : Config.SEAT_FEE);
+            b.setStatus(boarded ? "BOARDED" : checkedIn ? "CHECKED_IN" : "CONFIRMED");
+            b.setCreatedAt(now);
+            b.setCreatedBy(agentId);
+            int id = bookingDAO.insert(c, b);
+            if (!checkedIn) {
+                continue;
+            }
+            boolean counter = rnd.nextBoolean();
+            insertCheckIn(c, checkInDAO, id, counter ? "COUNTER" : "ONLINE", counter ? agentId : null, now);
+            if (boarded) {
+                checkInDAO.setBoarded(c, id, now);
+            }
+            if (rnd.nextDouble() < 0.3) {
+                Bag bag = new Bag();
+                bag.setBookingId(id);
+                bag.setWeightKg(12 + rnd.nextInt(12));
+                bag.setFee(0);
+                bag.setStatus("ACCEPTED");
+                bag.setAcceptedAt(now);
+                bag.setAgentId(agentId);
+                bagDAO.insert(c, bag);
+            }
+        }
+    }
+
+    private static void insertCheckIn(Connection c, CheckInDAO dao, int bookingId, String channel, Integer agentId,
+                                      String at) throws SQLException {
+        String code;
+        do {
+            code = BookingService.generatePnr(8);
+        } while (dao.findByCode(c, code) != null);
+        CheckIn ci = new CheckIn();
+        ci.setBookingId(bookingId);
+        ci.setChannel(channel);
+        ci.setCheckedInAt(at);
+        ci.setAgentId(agentId);
+        ci.setDocumentChecked(agentId != null);
+        ci.setBoardingPassCode(code);
+        dao.insert(c, ci);
     }
 
     private static Flight newFlight(String number, String fromCity, String fromAirport, String toCity,
