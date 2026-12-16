@@ -1,13 +1,14 @@
 package airport.client.ui.theme;
 
+import com.formdev.flatlaf.FlatLaf;
+
 import javax.swing.UIManager;
 import javax.swing.plaf.ColorUIResource;
-import javax.swing.plaf.FontUIResource;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.util.Arrays;
-import java.util.List;
+import java.util.Map;
 
 // Токены дизайн-системы (DS §2) и настройка FlatLaf.
 public final class Theme {
@@ -44,14 +45,16 @@ public final class Theme {
     private Theme() {
     }
 
+    // Вызывается до FlatLightLaf.setup(): шрифт по умолчанию Segoe UI 13 в синтаксисе FlatLaf.
+    // FlatLaf сам применяет масштаб и, если Segoe UI нет в системе, оставляет свой шрифт по умолчанию.
+    public static void preSetup() {
+        FlatLaf.setGlobalExtraDefaults(Map.of("defaultFont", "13 \"" + FONT + "\""));
+    }
+
     // Вызывается сразу после FlatLightLaf.setup().
     public static void install() {
-        List<String> families = Arrays.asList(
-                GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
-        if (families.contains(FONT)) {
-            UIManager.put("defaultFont", new FontUIResource(FONT, Font.PLAIN, UiScale.px(13)));
-        }
-        semiboldAvailable = families.contains(FONT_SEMIBOLD);
+        semiboldAvailable = Arrays.asList(
+                GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()).contains(FONT_SEMIBOLD);
 
         UIManager.put("Button.arc", ARC_CONTROL);
         UIManager.put("Component.arc", ARC_CONTROL);

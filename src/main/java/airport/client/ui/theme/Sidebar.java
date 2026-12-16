@@ -162,7 +162,7 @@ public class Sidebar extends JPanel {
     // Контейнер групп; под пунктами рисует подсветку активного пункта.
     private class NavList extends JPanel {
         NavList() {
-            super(new MigLayout("insets 0 12 12 12, fillx, wrap 1, gap 0 4", "[grow,fill]"));
+            super(new MigLayout("insets 0 12 12 12, fillx, wrap 1, gap 0 4, hidemode 3", "[grow,fill]"));
             setOpaque(false);
         }
 

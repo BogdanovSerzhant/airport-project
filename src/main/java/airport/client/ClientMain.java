@@ -34,9 +34,10 @@ public class ClientMain {
     }
 
     // Вся настройка внешнего вида в одном месте, до создания любых окон.
-    // Порядок важен: масштаб читается FlatLaf при setup(), ключи темы ставятся после него.
+    // Порядок важен: масштаб и шрифт FlatLaf читает при setup(), ключи темы ставятся после него.
     private static void setupLookAndFeel() {
         UiScale.apply();
+        Theme.preSetup();
         FlatLightLaf.setup();
         Theme.install();
     }
