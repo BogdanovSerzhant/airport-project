@@ -83,8 +83,8 @@ public class SearchPanel extends JPanel {
         top.add(row(new JLabel("Дата (гггг-мм-дд)"), dateField, today, tomorrow, afterTomorrow, flexBox, searchButton));
 
         top.add(row(new JLabel("Время вылета с"), timeFromField, new JLabel("до"), timeToField,
-                partButton("Утро", "06:00", "11:59"), partButton("День", "12:00", "17:59"),
-                partButton("Вечер", "18:00", "23:59"), partButton("Ночь", "00:00", "05:59"),
+                partButton("Утро", "06:00", "12:00"), partButton("День", "12:00", "18:00"),
+                partButton("Вечер", "18:00", "24:00"), partButton("Ночь", "00:00", "06:00"),
                 clearTimeButton()));
 
         calendarPanel.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8));

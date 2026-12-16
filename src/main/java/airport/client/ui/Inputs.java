@@ -31,6 +31,9 @@ public final class Inputs {
 
     // Время «9:00» или «09:00» → «09:00».
     public static String parseClock(String text) {
+        if (text != null && text.trim().equals("24:00")) {
+            return "24:00"; // конец суток для поля «до»
+        }
         return Times.parseClock(text).toString();
     }
 

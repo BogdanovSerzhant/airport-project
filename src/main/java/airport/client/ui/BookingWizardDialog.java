@@ -3,6 +3,7 @@ package airport.client.ui;
 import airport.client.ClientMain;
 import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
+import airport.common.Fees;
 import airport.common.Times;
 import airport.common.dto.BookingCreated;
 import airport.common.dto.CreateBookingRequest;
@@ -12,7 +13,6 @@ import airport.common.dto.FlightSearchResult;
 import airport.common.dto.LoginResponse;
 import airport.common.dto.PassengerRequest;
 import airport.common.model.Passenger;
-import airport.server.Config;
 import com.google.gson.reflect.TypeToken;
 
 import javax.swing.BorderFactory;
@@ -246,7 +246,7 @@ public class BookingWizardDialog extends JDialog {
             JRadioButton rb = new JRadioButton("<html><b>" + f.name() + "</b> · " + Labels.cabin(f.cabinClass())
                     + " · <b>" + money(f.price()) + " BYN</b><br>"
                     + "багаж " + f.checkedBags() + " × " + f.bagMaxKg() + " кг, ручная кладь " + f.carryOnKg()
-                    + " кг · выбор места " + (f.freeSeatChoice() ? "бесплатно" : "+" + money(Config.SEAT_FEE) + " BYN")
+                    + " кг · выбор места " + (f.freeSeatChoice() ? "бесплатно" : "+" + money(Fees.SEAT_FEE) + " BYN")
                     + " · " + (f.refundable() ? "возврат возможен" : "деньги не возвращаются")
                     + (free > 0 ? "" : "<br><font color='red'>нет свободных мест</font>") + "</html>");
             rb.setEnabled(free > 0);
@@ -289,7 +289,7 @@ public class BookingWizardDialog extends JDialog {
 
     private void updateSeatLabel() {
         seatLabel.setText(seat == null ? "Место не выбрано" : "Выбрано место " + seat
-                + (fare != null && !fare.freeSeatChoice() ? " (+" + money(Config.SEAT_FEE) + " BYN)" : ""));
+                + (fare != null && !fare.freeSeatChoice() ? " (+" + money(Fees.SEAT_FEE) + " BYN)" : ""));
     }
 
     // ---- навигация ----
@@ -337,7 +337,7 @@ public class BookingWizardDialog extends JDialog {
     }
 
     private String summaryHtml() {
-        double fee = seat != null && !fare.freeSeatChoice() ? Config.SEAT_FEE : 0;
+        double fee = seat != null && !fare.freeSeatChoice() ? Fees.SEAT_FEE : 0;
         StringBuilder sb = new StringBuilder("<html>");
         if (agent) {
             Passenger p = passengerList.getSelectedValue();

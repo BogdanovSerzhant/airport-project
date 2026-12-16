@@ -14,7 +14,7 @@ public final class Config {
     public static final Duration COUNTER_CLOSE = Duration.ofMinutes(40);
     public static final Duration BOARDING_BEFORE = Duration.ofMinutes(40); // время посадки на талоне
     public static final Duration BOOKING_CLOSE = Duration.ofHours(1);
-    public static final double SEAT_FEE = 15;          // выбор места на ECO_LIGHT
+    public static final double SEAT_FEE = airport.common.Fees.SEAT_FEE; // выбор места на ECO_LIGHT
     public static final double OVERWEIGHT_FEE = 50;    // место тяжелее лимита
     public static final double EXTRA_BAG_FEE = 60;     // место сверх нормы
     public static final double MAX_BAG_KG = 32;
