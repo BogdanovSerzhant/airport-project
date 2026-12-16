@@ -2,107 +2,120 @@ package airport.client.ui;
 
 import airport.client.ClientMain;
 import airport.client.api.ApiClient;
+import airport.client.ui.theme.Buttons;
+import airport.client.ui.theme.Motion;
+import airport.client.ui.theme.Sidebar;
+import airport.client.ui.theme.Theme;
+import airport.client.ui.theme.UiScale;
 import airport.common.dto.LoginResponse;
 
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
-import javax.swing.JLabel;
+import javax.swing.JLayer;
 import javax.swing.JPanel;
-import javax.swing.SwingConstants;
+import javax.swing.plaf.LayerUI;
+import java.awt.AlphaComposite;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.GridLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 
+// Каркас окна (DS §3): боковая панель слева, справа разделы на CardLayout поверх CANVAS.
 public class MainFrame extends JFrame {
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentPanel = new JPanel(cardLayout);
-    private final Color menuColor = new Color(25, 45, 70);
-    private final JPanel sidebar = new JPanel();
-    private boolean firstCard = true;
+    private final Sidebar sidebar = new Sidebar();
+    private final PageFade fade = new PageFade();
+    private final JLayer<JComponent> contentLayer = new JLayer<>(contentPanel, fade);
+    private String currentCard;
 
     // user == null — гость.
     public MainFrame(LoginResponse user) {
         setTitle("Система автоматизации работы аэропорта");
-        setSize(1250, 750);
-        setMinimumSize(new Dimension(950, 600));
-        setLocationRelativeTo(null);
+        setMinimumSize(new Dimension(1024, 700));
+        UiScale.sizeToScreen(this, 0.8);
+        setExtendedState(MAXIMIZED_BOTH);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
-        sidebar.setBackground(menuColor);
-        sidebar.setLayout(new GridLayout(0, 1, 0, 5));
-        sidebar.setPreferredSize(new Dimension(220, 0));
-        JLabel title = new JLabel("<html><center>АЭРОПОРТ<br>MANAGEMENT</center></html>", SwingConstants.CENTER);
-        title.setForeground(Color.WHITE);
-        title.setFont(new Font("Arial", Font.BOLD, 19));
-        sidebar.add(title);
+        int pad = UiScale.px(Theme.PAD_PAGE);
+        contentPanel.setBackground(Theme.CANVAS);
+        contentPanel.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
+        sidebar.setOnSelect(this::switchTo);
+        sidebar.setFooter(user == null ? "Гость" : user.username(),
+                user == null ? "Вход не выполнен" : Labels.role(user.role()), userAction(user));
 
         buildMenu(user == null ? "GUEST" : user.role(), user);
 
-        JPanel header = new JPanel(new BorderLayout());
-        header.setBackground(Color.WHITE);
-        header.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 20, 12, 20));
-        JLabel userLabel = new JLabel(user == null ? "Гость"
-                : "Пользователь: " + user.username() + " | Роль: " + Labels.role(user.role()));
-        userLabel.setFont(new Font("Arial", Font.PLAIN, 14));
-        JButton exitButton = new JButton(user == null ? "Войти" : "Выйти");
-        exitButton.addActionListener(e -> {
-            exitButton.setEnabled(false);
+        add(sidebar, BorderLayout.WEST);
+        add(contentLayer, BorderLayout.CENTER);
+    }
+
+    // Меню по роли (PRD §9), группы — DS §3. Остальные пункты добавляют следующие задачи через addNavItem,
+    // ветвясь по role. Открывается первый добавленный раздел.
+    private void buildMenu(String role, LoginResponse user) {
+        switch (role) {
+            case "PASSENGER" -> {
+                addNavItem(Sidebar.PASSENGER, "search", "Поиск рейсов", "search", new SearchPanel(user));
+                addNavItem(Sidebar.PASSENGER, "ticket", "Мои поездки", "trips", new MyTripsPanel());
+                addNavItem(Sidebar.PASSENGER, "board", "Табло", "board", new BoardPanel());
+            }
+            case "GUEST" -> {
+                addNavItem(Sidebar.PASSENGER, "search", "Поиск рейсов", "search", new SearchPanel(null));
+                addNavItem(Sidebar.PASSENGER, "board", "Табло", "board", new BoardPanel());
+            }
+            default -> {
+                addNavItem(Sidebar.AIRPORT, "board", "Табло", "board", new BoardPanel());
+                addNavItem(Sidebar.AIRPORT, "search", "Поиск рейсов", "search", new SearchPanel(user));
+            }
+        }
+    }
+
+    public void showCard(String card) {
+        sidebar.select(card);
+    }
+
+    // group — Sidebar.PASSENGER / AIRPORT / MANAGEMENT; iconName — файл из resources/icons без .svg.
+    public void addNavItem(String group, String iconName, String text, String card, JPanel panel) {
+        contentPanel.add(panel, card);
+        sidebar.addItem(group, iconName, text, card);
+        if (currentCard == null) {
+            sidebar.select(card);
+        }
+    }
+
+    // Новый раздел проявляется поверх снимка старого (DS §7).
+    private void switchTo(String card) {
+        if (card.equals(currentCard)) {
+            return;
+        }
+        if (currentCard != null && contentPanel.isShowing()) {
+            fade.start(contentPanel, contentLayer);
+        }
+        currentCard = card;
+        cardLayout.show(contentPanel, card);
+    }
+
+    @Override
+    public void removeNotify() {
+        fade.cancel();
+        super.removeNotify();
+    }
+
+    private JButton userAction(LoginResponse user) {
+        JButton button = user == null ? Buttons.secondary("Войти") : Buttons.icon("logout", "Выйти");
+        button.addActionListener(e -> {
+            button.setEnabled(false);
             if (user == null) {
                 ClientMain.showLogin(null);
             } else {
                 logout();
             }
         });
-        header.add(userLabel, BorderLayout.WEST);
-        header.add(exitButton, BorderLayout.EAST);
-
-        add(sidebar, BorderLayout.WEST);
-        add(header, BorderLayout.NORTH);
-        add(contentPanel, BorderLayout.CENTER);
-    }
-
-    // Меню по роли (PRD §9). Остальные пункты добавляют следующие задачи через addMenuButton, ветвясь по role.
-    // Пассажир и гость открываются на поиске рейсов.
-    private void buildMenu(String role, LoginResponse user) {
-        switch (role) {
-            case "PASSENGER" -> {
-                addMenuButton("Поиск рейсов", "search", new SearchPanel(user));
-                addMenuButton("Мои поездки", "trips", new MyTripsPanel());
-                addMenuButton("Табло", "board", new BoardPanel());
-            }
-            case "GUEST" -> {
-                addMenuButton("Табло", "board", new BoardPanel());
-                addMenuButton("Поиск рейсов", "search", new SearchPanel(null));
-                showCard("search");
-            }
-            default -> {
-                addMenuButton("Табло", "board", new BoardPanel());
-                addMenuButton("Поиск рейсов", "search", new SearchPanel(user));
-            }
-        }
-    }
-
-    public void showCard(String card) {
-        cardLayout.show(contentPanel, card);
-    }
-
-    public void addMenuButton(String text, String card, JPanel panel) {
-        contentPanel.add(panel, card);
-        JButton button = new JButton(text);
-        button.setForeground(Color.WHITE);
-        button.setBackground(menuColor);
-        button.setFocusPainted(false);
-        button.setBorderPainted(false);
-        button.setFont(new Font("Arial", Font.PLAIN, 15));
-        button.addActionListener(e -> cardLayout.show(contentPanel, card));
-        sidebar.add(button);
-        if (firstCard) {
-            firstCard = false;
-            cardLayout.show(contentPanel, card);
-        }
+        return button;
     }
 
     // Выход не зависит от ответа сервера: токен всё равно сбрасывается.
@@ -117,5 +130,50 @@ public class MainFrame extends JFrame {
         });
         t.setDaemon(true);
         t.start();
+    }
+
+    // Рисует снимок прежнего раздела, а поверх — новый раздел с нарастающей непрозрачностью.
+    private static class PageFade extends LayerUI<JComponent> {
+        private BufferedImage snapshot;
+        private float alpha = 1;
+        private Motion.Handle motion = new Motion.Handle();
+
+        void start(JComponent view, JComponent layer) {
+            motion.cancel();
+            double s = view.getGraphicsConfiguration().getDefaultTransform().getScaleX();
+            BufferedImage img = new BufferedImage((int) Math.ceil(view.getWidth() * s),
+                    (int) Math.ceil(view.getHeight() * s), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = img.createGraphics();
+            g.scale(s, s);
+            view.paint(g);
+            g.dispose();
+            snapshot = img;
+            alpha = 0;
+            motion = Motion.animate(150, p -> {
+                alpha = (float) p;
+                layer.repaint();
+            }, () -> {
+                snapshot = null;
+                layer.repaint();
+            });
+        }
+
+        void cancel() {
+            motion.cancel();
+            snapshot = null;
+        }
+
+        @Override
+        public void paint(Graphics g, JComponent c) {
+            if (snapshot == null) {
+                super.paint(g, c);
+                return;
+            }
+            g.drawImage(snapshot, 0, 0, c.getWidth(), c.getHeight(), null);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setComposite(AlphaComposite.SrcOver.derive(alpha));
+            super.paint(g2, c);
+            g2.dispose();
+        }
     }
 }

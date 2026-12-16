@@ -3,12 +3,13 @@ package airport.client;
 import airport.client.api.ApiClient;
 import airport.client.ui.LoginFrame;
 import airport.client.ui.MainFrame;
+import airport.client.ui.theme.Motion;
+import airport.client.ui.theme.Theme;
+import airport.client.ui.theme.UiScale;
 import airport.common.dto.LoginResponse;
 import com.formdev.flatlaf.FlatLightLaf;
 
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import java.awt.Color;
 import java.awt.Frame;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -19,7 +20,9 @@ public class ClientMain {
 
     public static void main(String[] args) {
         setupLookAndFeel();
-        ApiClient.get().setBaseUrl(readServerUrl());
+        Properties config = readConfig();
+        ApiClient.get().setBaseUrl(config.getProperty("server.url", "http://localhost:8080").trim());
+        Motion.setEnabled(Boolean.parseBoolean(config.getProperty("ui.animations", "true").trim()));
         boolean board = Arrays.asList(args).contains("--board");
         SwingUtilities.invokeLater(() -> {
             if (board) {
@@ -31,12 +34,11 @@ public class ClientMain {
     }
 
     // Вся настройка внешнего вида в одном месте, до создания любых окон.
+    // Порядок важен: масштаб читается FlatLaf при setup(), ключи темы ставятся после него.
     private static void setupLookAndFeel() {
+        UiScale.apply();
         FlatLightLaf.setup();
-        UIManager.put("Button.arc", 8);
-        UIManager.put("Component.arc", 8);
-        UIManager.put("TextComponent.arc", 8);
-        UIManager.put("Table.alternateRowColor", new Color(0xF7F8FA));
+        Theme.install();
     }
 
     // Единственное место для флага --board: полноэкранное табло появится в Task 18.
@@ -44,14 +46,14 @@ public class ClientMain {
         showLogin(null);
     }
 
-    private static String readServerUrl() {
+    private static Properties readConfig() {
         Properties p = new Properties();
         try (FileInputStream in = new FileInputStream("client.properties")) {
             p.load(in);
         } catch (IOException ignored) {
-            // файла нет — адрес по умолчанию
+            // файла нет — настройки по умолчанию
         }
-        return p.getProperty("server.url", "http://localhost:8080").trim();
+        return p;
     }
 
     // Закрывает все окна, сбрасывает токен и показывает экран входа (message может быть null).

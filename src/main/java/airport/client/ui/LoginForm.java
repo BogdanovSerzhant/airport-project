@@ -2,47 +2,31 @@ package airport.client.ui;
 
 import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
+import airport.client.ui.theme.Buttons;
+import airport.client.ui.theme.Forms;
 import airport.common.dto.LoginRequest;
 import airport.common.dto.LoginResponse;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
-import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
-import java.awt.Color;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.util.function.Consumer;
 
 // Форма «логин / пароль / Войти», общая для окна входа и диалога входа при бронировании.
 public class LoginForm extends JPanel {
-    private final JTextField usernameField = new JTextField(18);
-    private final JPasswordField passwordField = new JPasswordField(18);
-    private final JButton loginButton = new JButton("Войти");
+    private final JTextField usernameField = Forms.placeholder(new JTextField(18), "Ваш логин");
+    private final JPasswordField passwordField = Forms.placeholder(new JPasswordField(18), "Пароль");
+    private final JButton loginButton = Buttons.primary("Войти");
 
     public LoginForm(Consumer<LoginResponse> onSuccess) {
-        super(new GridBagLayout());
-        setBackground(new Color(240, 244, 249));
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(8, 15, 8, 15);
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.gridx = 0;
-        gbc.gridy = 0;
-        add(new JLabel("Логин:"), gbc);
-        gbc.gridx = 1;
-        add(usernameField, gbc);
-        gbc.gridx = 0;
-        gbc.gridy = 1;
-        add(new JLabel("Пароль:"), gbc);
-        gbc.gridx = 1;
-        add(passwordField, gbc);
-        gbc.gridx = 0;
-        gbc.gridy = 2;
-        gbc.gridwidth = 2;
-        add(loginButton, gbc);
+        super(new MigLayout("fillx, insets 0, gap 12 8", "[right][grow,fill]"));
+        setOpaque(false);
+        Forms.row(this, "Логин", usernameField);
+        Forms.row(this, "Пароль", passwordField);
+        add(loginButton, "span 2, growx, gaptop 8");
 
         loginButton.addActionListener(e -> login(onSuccess));
         passwordField.addActionListener(e -> login(onSuccess));

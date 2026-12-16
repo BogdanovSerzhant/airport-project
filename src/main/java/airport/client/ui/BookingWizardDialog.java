@@ -3,6 +3,7 @@ package airport.client.ui;
 import airport.client.ClientMain;
 import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
+import airport.client.ui.theme.UiScale;
 import airport.common.Fees;
 import airport.common.Times;
 import airport.common.dto.BookingCreated;
@@ -142,6 +143,8 @@ public class BookingWizardDialog extends JDialog {
         note.setBorder(BorderFactory.createEmptyBorder(10, 10, 0, 10));
         d.add(note, BorderLayout.NORTH);
         LoginForm form = new LoginForm(ClientMain::openMain);
+        int pad = UiScale.px(16);
+        form.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
         d.add(form, BorderLayout.CENTER);
         d.getRootPane().setDefaultButton(form.getLoginButton());
         d.pack();

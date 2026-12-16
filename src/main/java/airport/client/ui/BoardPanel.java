@@ -2,7 +2,16 @@ package airport.client.ui;
 
 import airport.client.api.ApiClient;
 import airport.client.api.UiAsync;
+import airport.client.ui.theme.Buttons;
+import airport.client.ui.theme.Card;
+import airport.client.ui.theme.EmptyState;
+import airport.client.ui.theme.Forms;
+import airport.client.ui.theme.Icons;
+import airport.client.ui.theme.PageHeader;
+import airport.client.ui.theme.Theme;
+import airport.client.ui.theme.UiScale;
 import airport.common.dto.BoardRow;
+import com.formdev.flatlaf.FlatClientProperties;
 import com.google.gson.reflect.TypeToken;
 
 import javax.swing.BorderFactory;
@@ -12,12 +21,9 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.awt.FlowLayout;
-import java.awt.Font;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -28,8 +34,8 @@ public class BoardPanel extends JPanel {
 
     private final JTabbedPane tabs = new JTabbedPane();
     private final View[] views = {new View(), new View()};
-    private final JTextField dateField = new JTextField(LocalDate.now().toString(), 9);
-    private final JButton refreshButton = new JButton("Обновить");
+    private final JTextField dateField = Forms.placeholder(new JTextField(LocalDate.now().toString(), 8), "гггг-мм-дд");
+    private final JButton refreshButton = Buttons.secondary("Обновить");
     private final JLabel statusLabel = new JLabel(" ");
     // Таймер живёт, пока панель в окне: addNotify запускает, removeNotify (dispose окна) останавливает.
     private final Timer timer = new Timer(15_000, e -> {
@@ -41,20 +47,27 @@ public class BoardPanel extends JPanel {
 
     public BoardPanel() {
         setLayout(new BorderLayout());
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
-        JButton prev = new JButton("<");
-        JButton next = new JButton(">");
-        JButton today = new JButton("Сегодня");
-        top.add(new JLabel("Дата (гггг-мм-дд):"));
-        top.add(prev);
-        top.add(dateField);
-        top.add(next);
-        top.add(today);
-        top.add(refreshButton);
-        top.add(statusLabel);
+        setOpaque(false);
+        JButton prev = Buttons.secondary("‹");
+        JButton next = Buttons.secondary("›");
+        JButton today = Buttons.secondary("Сегодня");
+        prev.setToolTipText("Предыдущий день");
+        next.setToolTipText("Следующий день");
+        dateField.setToolTipText("Дата в формате гггг-мм-дд");
+        refreshButton.setIcon(Icons.get("refresh", 16));
+        statusLabel.setFont(Theme.smallFont());
+        statusLabel.setForeground(Theme.TEXT_MUTED);
+        PageHeader header = new PageHeader("Табло", "Вылеты и прилёты аэропорта Минск");
+        header.addAction(statusLabel);
+        header.addAction(prev);
+        header.addAction(dateField);
+        header.addAction(next);
+        header.addAction(today);
+        header.addAction(refreshButton);
+        tabs.putClientProperty(FlatClientProperties.TABBED_PANE_SHOW_CONTENT_SEPARATOR, false);
         tabs.addTab("Вылеты", views[0]);
         tabs.addTab("Прилёты", views[1]);
-        add(top, BorderLayout.NORTH);
+        add(header, BorderLayout.NORTH);
         add(tabs, BorderLayout.CENTER);
 
         refreshButton.addActionListener(e -> refresh(true));
@@ -129,19 +142,21 @@ public class BoardPanel extends JPanel {
                 });
     }
 
-    // Таблица или надпись «Рейсов нет».
+    // Карточка с таблицей или пустое состояние.
     private static class View extends JPanel {
         private final BoardTable table = new BoardTable(false);
         private final CardLayout cards = new CardLayout();
 
         View() {
             setLayout(cards);
-            JLabel empty = new JLabel("Рейсов нет", SwingConstants.CENTER);
-            empty.setFont(new Font("Arial", Font.PLAIN, 18));
+            setOpaque(false);
+            setBorder(BorderFactory.createEmptyBorder(UiScale.px(12), 0, 0, 0));
+            Card card = new Card();
             JScrollPane scroll = new JScrollPane(table);
             scroll.setBorder(BorderFactory.createEmptyBorder());
-            add(scroll, "table");
-            add(empty, "empty");
+            card.setContent(scroll);
+            add(card, "table");
+            add(new EmptyState("board", "На эту дату рейсов нет. Выберите другую дату", null, null), "empty");
         }
 
         void show(List<BoardRow> rows) {

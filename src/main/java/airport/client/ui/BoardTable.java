@@ -1,40 +1,84 @@
 package airport.client.ui;
 
+import airport.client.ui.theme.Motion;
+import airport.client.ui.theme.StatusChip;
+import airport.client.ui.theme.Tables;
+import airport.client.ui.theme.Theme;
+import airport.client.ui.theme.UiScale;
 import airport.common.dto.BoardRow;
 
 import javax.swing.JTable;
+import javax.swing.UIManager;
 import javax.swing.table.AbstractTableModel;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
-// Таблица табло: строка окрашена по statusCode (OK / WARN / BAD / DONE).
+// Таблица табло. Светлая — через Tables, статус плашкой StatusChip; тёмная (Task 18) — строка окрашена по statusCode.
+// Строки, у которых с прошлого обновления изменились статус, время или гейт, 2 с подсвечиваются жёлтым (DS §7).
 public class BoardTable extends JTable {
     private static final String[] COLUMNS = {"Время", "Ожидается", "Рейс", "Авиакомпания", "Город",
             "Гейт", "Стойки", "Лента", "Статус"};
+    private static final int[] WIDTHS = {70, 90, 80, 170, 170, 60, 70, 60, 300};
+    private static final Color HIGHLIGHT_DARK = new Color(0x422006);
 
     private final boolean dark;
     private final BoardModel model = new BoardModel();
+    private Set<Integer> changed = Set.of();
+    private double highlight;
+    private Motion.Handle highlightMotion = new Motion.Handle();
 
     public BoardTable(boolean dark) {
         this.dark = dark;
         setModel(model);
-        setRowHeight(dark ? 34 : 26);
-        setFont(new Font("Arial", Font.PLAIN, dark ? 18 : 14));
-        getTableHeader().setFont(new Font("Arial", Font.BOLD, dark ? 18 : 14));
-        setFillsViewportHeight(true);
         setRowSelectionAllowed(false);
         if (dark) {
+            setRowHeight(34);
+            setFont(new Font("Arial", Font.PLAIN, 18));
+            getTableHeader().setFont(new Font("Arial", Font.BOLD, 18));
+            setFillsViewportHeight(true);
             setBackground(new Color(10, 20, 35));
             setGridColor(new Color(40, 55, 80));
+        } else {
+            Tables.style(this);
+            getColumnModel().getColumn(COLUMNS.length - 1).setCellRenderer(Tables.statusRenderer());
+            for (int i = 0; i < WIDTHS.length; i++) {
+                getColumnModel().getColumn(i).setPreferredWidth(UiScale.px(WIDTHS[i]));
+            }
         }
     }
 
+    // Модель обновляется сразу; анимируется только подсветка изменившихся строк (сопоставление по flightId).
     public void setRows(List<BoardRow> rows) {
+        Map<Integer, BoardRow> previous = new HashMap<>();
+        for (BoardRow r : model.rows) {
+            previous.put(r.flightId(), r);
+        }
+        Set<Integer> ids = new HashSet<>();
+        for (BoardRow r : rows) {
+            BoardRow p = previous.get(r.flightId());
+            if (p != null && changed(p, r)) {
+                ids.add(r.flightId());
+            }
+        }
         model.rows = new ArrayList<>(rows);
         model.fireTableDataChanged();
+        if (!ids.isEmpty()) {
+            highlightMotion.cancel();
+            changed = ids;
+            // p сглажен ease-out: 1 - p = (1 - t)³, кубический корень даёт равномерное угасание за 2 с.
+            highlightMotion = Motion.animate(2000, p -> {
+                highlight = Math.cbrt(1 - p);
+                repaint();
+            }, () -> changed = Set.of());
+        }
     }
 
     public int rowsCount() {
@@ -42,25 +86,30 @@ public class BoardTable extends JTable {
     }
 
     @Override
+    public void removeNotify() {
+        highlightMotion.cancel();
+        changed = Set.of();
+        super.removeNotify();
+    }
+
+    @Override
     public Component prepareRenderer(javax.swing.table.TableCellRenderer r, int row, int col) {
         Component c = super.prepareRenderer(r, row, col);
-        String code = model.rows.get(convertRowIndexToModel(row)).statusCode();
-        c.setBackground(background(code));
-        c.setForeground(dark ? foreground(code) : Color.BLACK);
+        BoardRow b = model.rows.get(convertRowIndexToModel(row));
+        if (dark) {
+            c.setForeground(foreground(b.statusCode()));
+        }
+        // Фон ставится явно в каждой ячейке: DefaultTableCellRenderer запоминает setBackground для следующих строк.
+        Color base = dark || row % 2 == 0 ? getBackground() : UIManager.getColor("Table.alternateRowColor");
+        c.setBackground(highlight > 0 && changed.contains(b.flightId())
+                ? Motion.mix(base, dark ? HIGHLIGHT_DARK : Theme.HIGHLIGHT, highlight) : base);
         return c;
     }
 
-    private Color background(String code) {
-        if (dark) {
-            return new Color(10, 20, 35);
-        }
-        return switch (code == null ? "" : code) {
-            case "OK" -> new Color(220, 245, 225);
-            case "WARN" -> new Color(255, 243, 205);
-            case "BAD" -> new Color(255, 220, 220);
-            case "DONE" -> new Color(235, 235, 235);
-            default -> Color.WHITE;
-        };
+    private static boolean changed(BoardRow a, BoardRow b) {
+        return !Objects.equals(a.statusCode(), b.statusCode()) || !Objects.equals(a.statusLabel(), b.statusLabel())
+                || !Objects.equals(a.scheduledTime(), b.scheduledTime())
+                || !Objects.equals(a.estimatedTime(), b.estimatedTime()) || !Objects.equals(a.gate(), b.gate());
     }
 
     private Color foreground(String code) {
@@ -109,7 +158,7 @@ public class BoardTable extends JTable {
                 case 5 -> b.gate() == null ? "" : b.gate();
                 case 6 -> b.desks() == null ? "" : b.desks();
                 case 7 -> b.belt() == null ? "" : b.belt();
-                default -> b.statusLabel();
+                default -> new StatusChip.Status(b.statusCode(), b.statusLabel());
             };
         }
     }
